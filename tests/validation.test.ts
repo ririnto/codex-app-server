@@ -720,7 +720,7 @@ await test("issue form names must be unique across discovered forms", () => {
 await test("issue forms keep five required textarea sections and validate cleanly", () => {
   const directory = new URL(".github/ISSUE_TEMPLATE/", repositoryRoot);
   const forms = [];
-  for (const source of ["bug_report.yaml", "improvement.yaml"]) {
+  for (const source of ["bug_report.yml", "improvement.yml"]) {
     const content = readFileSync(new URL(source, directory), "utf-8");
     const form = z
       .looseObject({

@@ -9,7 +9,7 @@ Issues are optional and are not prerequisites for implementation, pull requests,
 Record the problem, scope, and acceptance criteria in the task or pull request when no issue is used.
 
 Describe the problem, evidence, scope, acceptance criteria, owner, and next action before proposing changes.
-Use the [bug report form](.github/ISSUE_TEMPLATE/bug_report.yaml) for defects and the [improvement form](.github/ISSUE_TEMPLATE/improvement.yaml) for requirements.
+Use the [bug report form](.github/ISSUE_TEMPLATE/bug_report.yml) for defects and the [improvement form](.github/ISSUE_TEMPLATE/improvement.yml) for requirements.
 Complete those sections when creating issues through an API or CLI.
 Check overlapping work and keep one writer per shared resource.
 Track new requirements separately in the task, pull request, or an issue when useful.
