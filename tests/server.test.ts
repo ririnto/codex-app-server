@@ -174,17 +174,19 @@ const socketFixture = async (
       }
       const parsed: unknown = JSON.parse(data.toString());
       const message = fixtureMessage.parse(parsed);
-      if (message.id === undefined || message.id === "" || message.id === 0) {
-        return;
-      }
-      requests.push(message);
-      const reply = (result: unknown) => {
-        ws.send(JSON.stringify({ id: message.id, result }));
-      };
-      if (message.method === "initialize" && options.failInitialize !== true) {
-        reply({});
-      } else {
-        handler({ connections, message, reply, ws });
+      if (message.id !== undefined && message.id !== "" && message.id !== 0) {
+        requests.push(message);
+        const reply = (result: unknown) => {
+          ws.send(JSON.stringify({ id: message.id, result }));
+        };
+        if (
+          message.method === "initialize" &&
+          options.failInitialize !== true
+        ) {
+          reply({});
+        } else {
+          handler({ connections, message, reply, ws });
+        }
       }
     });
   });
