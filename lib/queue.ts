@@ -135,67 +135,66 @@ const pendingWake = (queue: Queue | undefined, signal?: AbortSignal) =>
 const aborted = (signal: AbortSignal | undefined) => signal?.aborted === true;
 
 const deliver = async (queue: Queue, signal?: AbortSignal) => {
-  if (aborted(signal)) {
-    return;
-  }
-  if (queue.draining || writers.has(queue.threadId)) {
-    if (queue.wake === false || signal === undefined) {
-      queue.wake = { signal };
-    }
-    return;
-  }
-  queue.draining = true;
-  const owner = Symbol(queue.threadId);
-  writers.set(queue.threadId, owner);
-  const { wake } = queue;
-  queue.wake = false;
-  try {
-    if (!(await prepareDelivery(queue, signal))) {
-      return;
-    }
-    const record = queue.records.find((entry) => entry.status === "queued");
-    if (!record) {
-      stop(queue, "Queue drained");
-      return;
-    }
-    const { client } = queue;
-    if (!client || record.text === undefined) {
-      stop(queue, "Queue delivery could not be prepared");
-      return;
-    }
-    record.status = "delivering";
-    try {
-      const result = await startTurn(client, queue.threadId, record.text);
-      record.status = "started";
-      record.turnId = result.turnId;
-      delete record.text;
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : "Queue delivery failed";
-      record.reason = `${message}; delivery may be unconfirmed and will not be retried`;
-      record.status = "refused";
-      delete record.text;
-      stop(queue, "Delivery stopped after an error; no retry was attempted");
-    }
-  } catch (error) {
-    if (aborted(signal)) {
-      if (wake !== false && wake.signal === undefined && !queue.wake) {
-        queue.wake = wake;
+  if (!aborted(signal)) {
+    if (queue.draining || writers.has(queue.threadId)) {
+      if (queue.wake === false || signal === undefined) {
+        queue.wake = { signal };
       }
-    } else {
-      stop(
-        queue,
-        error instanceof Error ? error.message : "Queue delivery failed"
-      );
+      return;
     }
-  } finally {
-    queue.draining = false;
-    if (writers.get(queue.threadId) === owner) {
-      writers.delete(queue.threadId);
-    }
-    const pending = pendingWake(queue, signal);
-    if (pending) {
-      await deliver(queue, pending.signal);
+    queue.draining = true;
+    const owner = Symbol(queue.threadId);
+    writers.set(queue.threadId, owner);
+    const { wake } = queue;
+    queue.wake = false;
+    try {
+      if (!(await prepareDelivery(queue, signal))) {
+        return;
+      }
+      const record = queue.records.find((entry) => entry.status === "queued");
+      if (!record) {
+        stop(queue, "Queue drained");
+        return;
+      }
+      const { client } = queue;
+      if (!client || record.text === undefined) {
+        stop(queue, "Queue delivery could not be prepared");
+        return;
+      }
+      record.status = "delivering";
+      try {
+        const result = await startTurn(client, queue.threadId, record.text);
+        record.status = "started";
+        record.turnId = result.turnId;
+        delete record.text;
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Queue delivery failed";
+        record.reason = `${message}; delivery may be unconfirmed and will not be retried`;
+        record.status = "refused";
+        delete record.text;
+        stop(queue, "Delivery stopped after an error; no retry was attempted");
+      }
+    } catch (error) {
+      if (aborted(signal)) {
+        if (wake !== false && wake.signal === undefined && !queue.wake) {
+          queue.wake = wake;
+        }
+      } else {
+        stop(
+          queue,
+          error instanceof Error ? error.message : "Queue delivery failed"
+        );
+      }
+    } finally {
+      queue.draining = false;
+      if (writers.get(queue.threadId) === owner) {
+        writers.delete(queue.threadId);
+      }
+      const pending = pendingWake(queue, signal);
+      if (pending) {
+        await deliver(queue, pending.signal);
+      }
     }
   }
 };
