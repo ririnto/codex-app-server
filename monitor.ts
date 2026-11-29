@@ -18,12 +18,12 @@ const main = async () => {
       "timeout-seconds": { type: "string" }
     }
   });
-  const threadIds =
+  const threadIds = (
     values.thread ??
-    (process.env.CODEX_APP_SERVER_MONITOR_THREADS ?? "")
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean);
+    (process.env.CODEX_APP_SERVER_MONITOR_THREADS ?? "").split(",")
+  )
+    .map((item) => item.trim())
+    .filter(Boolean);
   const statuses =
     values.status ??
     (
