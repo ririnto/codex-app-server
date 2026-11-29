@@ -3844,6 +3844,26 @@ const monitorTests = () => {
     assert.equal(requests.length, 0);
   });
 
+  void test("blank explicit monitor threads disable an environment selection without connecting", async (t) => {
+    const { requests, socket } = await socketFixture(
+      t,
+      ({ ws }) => {
+        ws.terminate();
+      },
+      { failInitialize: true }
+    );
+    const { events, exited } = monitor(
+      t,
+      socket,
+      ["--thread", "", "--thread", " "],
+      { CODEX_APP_SERVER_MONITOR_THREADS: "watched" }
+    );
+    const exit = await exited;
+    assert.equal(requests.length, 0);
+    assert.deepEqual(exit, [0, null]);
+    assert.deepEqual(events, []);
+  });
+
   void test("explicit notLoaded filtering emits configured snapshots without widening selection", async (t) => {
     const { requests, connections, socket } = await socketFixture(
       t,
@@ -3915,7 +3935,9 @@ const monitorTests = () => {
       [
         "--include-initial",
         "--thread",
-        "explicit",
+        "",
+        "--thread",
+        " explicit ",
         "--status",
         "idle",
         "--timeout-seconds",
