@@ -1,6 +1,6 @@
 catalog:
   "@tsconfig/node24": ^24.0.6
-  "@types/node": ^24.19.2
+  "@types/node": ^24.19.4
   "@types/ws": ^8.18.2
   husky: ^9.1.7
   js-yaml: ^5.5.0
@@ -8,8 +8,8 @@ catalog:
   markdownlint-cli2: ^0.24.2
   markdownlint-rule-relative-links: ^5.1.4
   npm-run-all2: ^9.1.0
-  oxfmt: ^0.79.0
-  oxlint: ^1.94.0
+  oxfmt: ^0.80.0
+  oxlint: ^1.95.0
   oxlint-tsgolint: ^7.0.2008
   typescript: ^7.0.2
   ultracite: ^8.3.1
