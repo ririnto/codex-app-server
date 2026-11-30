@@ -646,7 +646,7 @@ const mcpTests = () => {
         if (message.method === "thread/start") {
           reply({ thread: { id: "fixture-ephemeral" } });
         } else if (message.method === "mcpServer/tool/call") {
-          reply({ structuredContent: { fixture: true } });
+          reply({ content: [{ text: "fixture text", type: "text" }] });
         } else {
           reply({ fixture: "raw" });
         }
@@ -681,11 +681,13 @@ const mcpTests = () => {
         "codex_thread_read"
       ]
     );
-    const proxied = await call(client, "codex_mcp_tool", {
-      server: "fixture-server",
-      tool: "fixture-tool"
+    const proxied = await client.callTool({
+      arguments: { server: "fixture-server", tool: "fixture-tool" },
+      name: "codex_mcp_tool"
     });
-    assert.deepEqual(proxied.value, { fixture: true });
+    assert.deepEqual(proxied, {
+      content: [{ text: "fixture text", type: "text" }]
+    });
     const started = requests.find(
       (request) => request.method === "thread/start"
     );
@@ -749,24 +751,70 @@ const mcpTests = () => {
     );
   });
 
-  void test("accepts a null MCP tool error flag", async (t) => {
+  void test("preserves MCP tool images and structured content with a null error flag", async (t) => {
+    const image = {
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2kAAAAASUVORK5CYII=",
+      mimeType: "image/png",
+      type: "image"
+    };
     const { client } = await fixture(t, ({ message, reply }) => {
       reply(
         message.method === "thread/start"
           ? { thread: { id: "fixture-ephemeral" } }
           : {
-              content: [],
+              content: [image],
               isError: null,
               structuredContent: { fixture: true }
             }
       );
     });
-    const result = await call(client, "codex_mcp_tool", {
-      server: "fixture-server",
-      tool: "fixture-tool"
+    const result = await client.callTool({
+      arguments: { server: "fixture-server", tool: "fixture-tool" },
+      name: "codex_mcp_tool"
     });
-    assert.equal(result.error, false);
-    assert.deepEqual(result.value, { fixture: true });
+    assert.deepEqual(result, {
+      content: [image],
+      structuredContent: { fixture: true }
+    });
+  });
+
+  void test("preserves the content and flag of an MCP tool error", async (t) => {
+    const { client } = await fixture(t, ({ message, reply }) => {
+      reply(
+        message.method === "thread/start"
+          ? { thread: { id: "fixture-ephemeral" } }
+          : {
+              content: [{ text: "fixture tool failed", type: "text" }],
+              isError: true
+            }
+      );
+    });
+    const result = await client.callTool({
+      arguments: { server: "fixture-server", tool: "fixture-tool" },
+      name: "codex_mcp_tool"
+    });
+    assert.deepEqual(result, {
+      content: [{ text: "fixture tool failed", type: "text" }],
+      isError: true
+    });
+  });
+
+  void test("reports a proxy socket loss as an MCP tool error", async (t) => {
+    const { client } = await fixture(t, ({ message, reply, ws }) => {
+      if (message.method === "thread/start") {
+        reply({ thread: { id: "fixture-ephemeral" } });
+      } else {
+        ws.close();
+      }
+    });
+    const result = await client.callTool({
+      arguments: { server: "fixture-server", tool: "fixture-tool" },
+      name: "codex_mcp_tool"
+    });
+    assert.deepEqual(result, {
+      content: [{ text: "App-server connection closed", type: "text" }],
+      isError: true
+    });
   });
 
   void test("starts a new thread's first turn directly, while existing threads resume", async (t) => {
