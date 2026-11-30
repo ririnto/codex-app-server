@@ -1178,10 +1178,8 @@ const mcpTests = () => {
       name: "Fork",
       thread_id: "fixture-thread"
     });
-    assert.equal(
-      z.looseObject({ threadId: z.string() }).parse(forked.value).threadId,
-      "forked"
-    );
+    assert.equal(forked.error, false);
+    assert.deepEqual(forked.value, { threadId: "forked" });
     const methods = () =>
       requests
         .map((request) => request.method)
@@ -1192,6 +1190,10 @@ const mcpTests = () => {
       lastTurnId: "turn-1",
       threadId: "fixture-thread"
     });
+    assert.deepEqual(
+      requests.find((r) => r.method === "thread/name/set")?.params,
+      { name: "Fork", threadId: "forked" }
+    );
     await call(client, "codex_rename", {
       name: "New",
       thread_id: "fixture-thread"
@@ -1227,6 +1229,36 @@ const mcpTests = () => {
       "thread/loaded/list",
       "thread/compact/start"
     ]);
+  });
+
+  void test("codex_fork reports the created fork when naming fails", async (t) => {
+    const { client, requests } = await fixture(t, ({ message, reply, ws }) => {
+      if (message.method === "thread/fork") {
+        reply({ thread: { id: "fixture-fork" } });
+      } else if (message.method === "thread/name/set") {
+        ws.send(
+          JSON.stringify({
+            error: { code: -32_602, message: "Fixture name rejected" },
+            id: message.id
+          })
+        );
+      } else {
+        reply({});
+      }
+    });
+    const failed = await call(client, "codex_fork", {
+      name: "Fork",
+      thread_id: "fixture-thread"
+    });
+    assert.equal(failed.error, true);
+    assert.match(failed.text, /fixture-fork/u);
+    assert.match(failed.text, /thread\/name\/set/u);
+    assert.match(failed.text, /-32602/u);
+    assert.match(failed.text, /Fixture name rejected/u);
+    assert.deepEqual(
+      requests.map(({ method }) => method),
+      ["initialize", "thread/fork", "thread/name/set"]
+    );
   });
 
   void test("goal setter forwards empty objectives and preserves native rejection", async (t) => {
