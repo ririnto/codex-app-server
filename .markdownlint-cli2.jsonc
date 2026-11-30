@@ -5,6 +5,7 @@
       "style": "fenced"
     },
     "docs/no-box-drawing": true,
+    "docs/no-em-dash": true,
     "line-length": false,
     "no-duplicate-heading": {
       "siblings_only": true
@@ -23,6 +24,7 @@
   },
   "customRules": [
     "rules/no-box-drawing.ts",
+    "rules/no-em-dash.ts",
     "markdownlint-rule-relative-links"
   ],
   "gitignore": true,
