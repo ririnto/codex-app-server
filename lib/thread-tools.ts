@@ -204,13 +204,32 @@ export const registerThreadTools = (
         await client.request("thread/start", { cwd })
       );
       if (name !== undefined && name !== "") {
-        await client.request("thread/name/set", { name, threadId: thread.id });
+        try {
+          await client.request("thread/name/set", {
+            name,
+            threadId: thread.id
+          });
+        } catch (error) {
+          throw new Error(
+            `Thread ${thread.id} was created. thread/name/set failed. ${error instanceof Error ? error.message : "Native request failed"}`,
+            { cause: error }
+          );
+        }
       }
-      const turn =
-        text !== undefined && text !== ""
-          ? await startTurn(client, thread.id, text)
-          : null;
-      return { threadId: thread.id, turn };
+      try {
+        return {
+          threadId: thread.id,
+          turn:
+            text !== undefined && text !== ""
+              ? await startTurn(client, thread.id, text)
+              : null
+        };
+      } catch (error) {
+        throw new Error(
+          `Thread ${thread.id} was created. turn/start could not be confirmed. The first turn may already have started. ${error instanceof Error ? error.message : "Native request failed"}`,
+          { cause: error }
+        );
+      }
     })
   );
   server.registerTool(
