@@ -753,7 +753,7 @@ const mcpTests = () => {
 
   void test("preserves MCP tool images and structured content with a null error flag", async (t) => {
     const image = {
-      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2kAAAAASUVORK5CYII=",
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
       mimeType: "image/png",
       type: "image"
     };
