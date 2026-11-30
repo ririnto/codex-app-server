@@ -2,6 +2,8 @@
 
 ## Repository Conventions
 
+The repository conventions and Markdown prose-format rule adapt material from Workgraph.
+
 ```text
 MIT License
 
@@ -53,3 +55,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Markdown profile and script check
+
+The Markdown profile, character rules, and TypeScript script suffix check use assets from [Sinon](https://github.com/ririnto/sinon).
+The rule license notices are in `rules/no-box-drawing.LICENSE`, `rules/no-em-dash.LICENSE`, and `rules/prose-format.LICENSE`.

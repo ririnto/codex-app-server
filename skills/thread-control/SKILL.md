@@ -35,14 +35,15 @@ Release only resources owned by the completed assignment.
 
 ## Read, steer, and verify delivery
 
-1. Use `codex_threads` to identify the authorized target, then `codex_tail` to read its latest messages, last turn ID, and status.
-2. For an active turn, verify provider support and use `codex_steer` with explicit `mode: "steer"`, the thread ID, and the authorized text.
-3. Read `codex_tail` again to verify the intended input reached the expected thread and turn.
+1. Use `codex_threads` to identify the authorized target.
+2. Use `codex_tail` to read its latest messages, last turn ID, and status.
+3. For an active turn, verify provider support and use `codex_steer` with explicit `mode: "steer"`, the thread ID, and the authorized text.
+4. Read `codex_tail` again to verify the intended input reached the expected thread and turn.
    A `steered` acknowledgment establishes app-server acceptance, not completion or provider success.
-4. Queue only after steering is refused and the refusal establishes that the text was not delivered.
+5. Queue only after steering is refused and the refusal establishes that the text was not delivered.
    Use `codex_steer` with `mode: "queue"` for an active turn, then `codex_queue` and a fresh tail to verify delivery.
    An ambiguous response, socket loss, or accepted steer with a later error requires inspection before any resend.
-5. If the adapter selects an existing or known-unsupported queue even with `mode: "steer"`, inspect its returned receipt instead of adding the text again.
+6. If the adapter selects an existing or known-unsupported queue even with `mode: "steer"`, inspect its returned receipt instead of adding the text again.
    A writer refusal requires the owner to release its lease, not a queue retry.
 
 For an idle thread, start a fresh authorized turn with `codex_send` after confirming that no host holds the writer.
@@ -59,6 +60,7 @@ Monitoring is read-only and does not resume watched threads.
 ## Archive and delete threads
 
 Read [Native Thread Retirement](references/lifecycle.md) before archiving, deleting, or retiring an associated worktree or attachment.
-Never retire with pending work or an unreleased writer, and preserve source and transcripts needed for recovery.
+Wait for pending work to finish and for the writer to release the thread before retiring it.
+Preserve source and transcripts needed for recovery.
 Permanent deletion requires explicit human authority covering every affected identity.
 Follow the reference for affected-thread discovery, ownership checks, native commands, readback, and separate resource lifecycles.

@@ -331,7 +331,8 @@ This plugin registers no automatic monitors, so session startup and skill invoca
 Use the same local npm package execution as the MCP server, without an external watch script.
 
 Select authorized threads through repeatable `--thread` arguments or `CODEX_APP_SERVER_MONITOR_THREADS` in the watch command's environment.
-The environment variable accepts comma-separated IDs; explicit arguments take precedence.
+The environment variable accepts comma-separated IDs.
+Explicit arguments take precedence.
 Without selected threads, the executable exits successfully without connecting.
 Use `*` to watch all native status broadcasts, with silent baselines covering every loaded-thread page.
 Pagination follows native cursors without a custom page cap, and repeated cursors produce an inspection error.
@@ -367,7 +368,9 @@ Unnamed child failures remain suppressed because they describe excluded threads,
 When a thread rejects `thread/turns/list` as unsupported, that thread's later turn reads use `thread/read` with turn history instead, still reporting failed turns, while other threads keep the paginated read.
 When both turn reads are refused for a thread, one `capability` `systemError` event with a null thread ID reports the limitation for the whole run.
 A transient rejection for a thread whose rollout file is still empty or whose history is not materialized yet defers its inspection instead of emitting an error, retried on that thread's next status change.
-At most 128 threads stay deferred; the oldest deferred thread is dropped silently past that cap and its inspection resumes at its next idle transition, and a thread leaving daemon memory is dropped from the deferral immediately.
+At most 128 threads stay deferred.
+Past that cap, the monitor drops the oldest deferred thread silently and inspects it at its next idle transition.
+The monitor drops a thread from the deferral immediately when it leaves daemon memory.
 After a method-not-supported rejection, the fallback reads that thread's full turn history through `thread/read` with turn history on each idle transition, so its read cost grows with the thread's length.
 Distinct terminal turns emit their ID and native error details, including consecutive failures with unchanged thread status.
 Repeated sightings of the same terminal turn remain quiet.
@@ -466,7 +469,7 @@ claude plugin validate .
 claude plugin validate .claude-plugin/plugin.json
 ```
 
-The aggregate gate runs the disposable-socket runtime suite, release-version checks, issue-form validation, validation fixtures, Markdown links, and Ultracite.
+The aggregate gate runs the disposable-socket runtime suite, release-version checks, issue-form validation, validation fixtures, the Markdown profile, the script suffix check, and Ultracite.
 The Git hooks run `pnpm pre-commit` and `pnpm pre-push` directly.
 Use `node --test tests/server.test.ts` for runtime changes and named `check:*` commands for bounded changes.
 Runtime tests pack the real npm executable and launch it from a disposable directory with an isolated npm cache.
@@ -474,14 +477,17 @@ The fixtures exercise transport, catalogs, queues, monitors, cancellation, and s
 Public CI runs the aggregate gate on Linux and the runtime suite on macOS.
 Local passing checks remain required when hosted execution is unavailable.
 
-Oxfmt excludes `**/*.md` files, and Markdownlint owns Markdown checks.
+Oxfmt excludes `**/*.md` files.
+Markdownlint checks Markdown prose and local links.
+Run `pnpm check:typescript-scripts` to check script suffixes.
+Record a host-required `.cjs` or `.mjs` path and its reason in `rules/typescript-script-allowlist.json`.
 Keep the `trailingComma: "none"` option in `oxfmt.config.ts`.
 The `npm-run-all2` package provides the existing `run-p` and `run-s` script commands.
 
 Keep runtime dependencies npm-compatible and development dependencies in the pnpm catalog.
 The npm package retains its compatible package version because `npm pack` requires a name and version.
 Both host manifests and both marketplace catalogs declare the plugin's calendar release version.
-The Markdown gate checks local links, and its TOML parser override selects a patched release.
+The Markdown gate's TOML parser override selects a patched release.
 See [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for repository contracts.
 
 ## Version Updates

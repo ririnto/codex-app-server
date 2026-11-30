@@ -2,9 +2,19 @@
 
 ## Report A Vulnerability
 
-Use [GitHub's private reporting form](https://github.com/ririnto/codex-app-server/security/advisories/new) for suspected vulnerabilities.
-Avoid public issues for undisclosed vulnerabilities.
-Include the affected release, host and CLI versions, reproduction steps, expected behavior, and potential impact.
+> [!IMPORTANT]
+>
+> Use [GitHub's private reporting form](https://github.com/ririnto/codex-app-server/security/advisories/new) for suspected vulnerabilities.
+> Avoid public issues for undisclosed vulnerabilities.
+
+Include the following in the report.
+
+- Affected release.
+- Host and CLI versions.
+- Reproduction steps.
+- Expected behavior.
+- Potential impact.
+
 Remove credentials, personal paths, socket addresses, private thread identities, and message contents from evidence.
 The maintainer assesses reports and coordinates fixes and disclosure through the private advisory.
 
