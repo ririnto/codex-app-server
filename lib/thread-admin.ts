@@ -101,10 +101,17 @@ export const registerThreadAdminTools = (
             })
           );
         if (name !== undefined && name !== "") {
-          await client.request("thread/name/set", {
-            name,
-            threadId: forked.thread.id
-          });
+          try {
+            await client.request("thread/name/set", {
+              name,
+              threadId: forked.thread.id
+            });
+          } catch (error) {
+            throw new Error(
+              `Forked thread ${forked.thread.id} was created. thread/name/set could not be confirmed. ${error instanceof Error ? error.message : "Native request failed"}`,
+              { cause: error }
+            );
+          }
         }
         return { threadId: forked.thread.id };
       }
