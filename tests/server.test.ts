@@ -786,10 +786,11 @@ const mcpTests = () => {
       name: "Fixture",
       text: "Authorized fixture turn"
     });
-    assert.equal(
-      z.looseObject({ turn: statusResult }).parse(started.value).turn.status,
-      "started"
-    );
+    assert.equal(started.error, false);
+    assert.deepEqual(started.value, {
+      threadId: "fixture-new",
+      turn: { finalMessage: null, status: "started", turnId: "fixture-turn" }
+    });
     assert.deepEqual(
       requests.map((request) => request.method),
       ["initialize", "thread/start", "thread/name/set", "turn/start"]
@@ -801,6 +802,63 @@ const mcpTests = () => {
     assert.deepEqual(
       requests.slice(-4).map((request) => request.method),
       ["initialize", "thread/read", "thread/resume", "turn/start"]
+    );
+  });
+
+  void test("codex_start reports the created thread when naming fails", async (t) => {
+    const { client, requests } = await fixture(t, ({ message, reply, ws }) => {
+      if (message.method === "thread/start") {
+        reply({ thread: { id: "fixture-new" } });
+      } else if (message.method === "thread/name/set") {
+        ws.send(
+          JSON.stringify({
+            error: { code: -32_602, message: "Fixture name rejected" },
+            id: message.id
+          })
+        );
+      } else {
+        reply({});
+      }
+    });
+    const failed = await call(client, "codex_start", {
+      cwd: "/tmp",
+      name: "Fixture",
+      text: "Authorized fixture turn"
+    });
+    assert.equal(failed.error, true);
+    assert.match(failed.text, /fixture-new/u);
+    assert.match(failed.text, /thread\/name\/set/u);
+    assert.match(failed.text, /-32602/u);
+    assert.match(failed.text, /Fixture name rejected/u);
+    assert.deepEqual(
+      requests.map(({ method }) => method),
+      ["initialize", "thread/start", "thread/name/set"]
+    );
+  });
+
+  void test("codex_start reports the created thread when the first turn response is lost", async (t) => {
+    const { client, requests } = await fixture(t, ({ message, reply, ws }) => {
+      if (message.method === "thread/start") {
+        reply({ thread: { id: "fixture-new" } });
+      } else if (message.method === "turn/start") {
+        ws.close();
+      } else {
+        reply({});
+      }
+    });
+    const failed = await call(client, "codex_start", {
+      cwd: "/tmp",
+      name: "Fixture",
+      text: "Authorized fixture turn"
+    });
+    assert.equal(failed.error, true);
+    assert.match(failed.text, /fixture-new/u);
+    assert.match(failed.text, /turn\/start/u);
+    assert.match(failed.text, /first turn may already have started/u);
+    assert.match(failed.text, /App-server connection closed/u);
+    assert.deepEqual(
+      requests.map(({ method }) => method),
+      ["initialize", "thread/start", "thread/name/set", "turn/start"]
     );
   });
 
