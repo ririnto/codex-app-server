@@ -393,10 +393,81 @@ await test("queue deadline bounds stalled initialization before delivery", async
   );
 });
 
+await test(
+  "native commands with disabled timeouts outlive the shared request deadline",
+  { timeout: 10_000 },
+  async (t) => {
+    const started = Promise.withResolvers<{
+      params: unknown;
+      reply: (result: unknown) => void;
+    }>();
+    const ordinary: PromiseWithResolvers<void> = Promise.withResolvers();
+    const { connections, socket } = await socketFixture(
+      t,
+      ({ message, reply }) => {
+        if (message.method === "command/exec") {
+          started.resolve({ params: message.params, reply });
+        } else if (message.method === "thread/read") {
+          ordinary.resolve();
+        }
+      }
+    );
+    const previousSocket = process.env.CODEX_APP_SERVER_SOCKET;
+    process.env.CODEX_APP_SERVER_SOCKET = socket;
+    const { server } = new McpServer({ name: "fixture", version: "1" });
+    const native = createNativeSessions(server);
+    t.after(() => {
+      native.close();
+      if (previousSocket === undefined) {
+        delete process.env.CODEX_APP_SERVER_SOCKET;
+      } else {
+        process.env.CODEX_APP_SERVER_SOCKET = previousSocket;
+      }
+    });
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    t.mock.method(AbortSignal, "timeout", (milliseconds: number) => {
+      const deadline = new AbortController();
+      setTimeout(() => {
+        deadline.abort(new DOMException("Request timed out", "TimeoutError"));
+      }, milliseconds);
+      return deadline.signal;
+    });
+    const args = { command: ["fixture"], disableTimeout: true };
+    const expected = { exitCode: 0, stderr: "", stdout: "fixture" };
+    const [result, expired] = await Promise.all([
+      native.request("command/exec", args),
+      native.request("thread/read", { threadId: "fixture" }),
+      (async () => {
+        const [{ params, reply }] = await Promise.all([
+          started.promise,
+          ordinary.promise
+        ]);
+        assert.deepEqual(params, args);
+        t.mock.timers.tick(300_001);
+        reply(expected);
+      })()
+    ]);
+    assert.deepEqual(
+      JSON.parse(z.string().parse(result.content[0]?.text)),
+      expected
+    );
+    assert.ok("isError" in expired && expired.isError === true);
+    t.mock.timers.reset();
+    await t.waitFor(() => {
+      assert.equal(connections.size, 0);
+    });
+  }
+);
+
 await test("watch logging respects stdout backpressure and SDK closure releases sockets and drains", async (t) => {
-  const { socket, connections } = await socketFixture(t, ({ reply }) => {
-    reply({});
-  });
+  const { connections, requests, socket } = await socketFixture(
+    t,
+    ({ message, reply }) => {
+      if (message.method !== "command/exec") {
+        reply({});
+      }
+    }
+  );
   const previousSocket = process.env.CODEX_APP_SERVER_SOCKET;
   process.env.CODEX_APP_SERVER_SOCKET = socket;
   let finishWrite;
@@ -432,6 +503,18 @@ await test("watch logging respects stdout backpressure and SDK closure releases 
     watchId: "backpressure"
   });
   const [owner] = connections;
+  const commandClosed = assert.rejects(
+    native.request("command/exec", {
+      command: ["fixture"],
+      disableTimeout: true,
+      processId: "closed-command"
+    }),
+    /closed/u
+  );
+  await t.waitFor(() => {
+    assert.equal(requests.at(-1)?.method, "command/exec");
+    assert.equal(connections.size, 2);
+  });
   const note = JSON.stringify({
     method: "fs/changed",
     params: { paths: ["/fixture"], watchId: "backpressure" }
@@ -447,6 +530,7 @@ await test("watch logging respects stdout backpressure and SDK closure releases 
   assert.equal(stdout.writableLength, buffered);
   assert.equal(stdout.listenerCount("drain"), 1);
   stdin.write(Buffer.alloc(1025));
+  await commandClosed;
   await t.waitFor(() => {
     assert.equal(connections.size, 0);
   });
@@ -2811,21 +2895,25 @@ const mcpTests = () => {
   };
 
   void test("forwards a null process ID for buffered commands", async (t) => {
+    const expected = { exitCode: 0, stderr: "", stdout: "fixture" };
     const { client, connections, requests } = await fixture(
       t,
       ({ reply }) => {
-        reply({ exitCode: 0, stderr: "", stdout: "" });
+        reply(expected);
       },
       { catalog: commandCatalog }
     );
     const result = await call(client, "codex_command_exec", {
       command: ["fixture"],
-      processId: null
+      processId: null,
+      timeoutMs: 1000
     });
     assert.equal(result.error, false);
+    assert.deepEqual(result.value, expected);
     assert.deepEqual(requests.at(-1)?.params, {
       command: ["fixture"],
-      processId: null
+      processId: null,
+      timeoutMs: 1000
     });
     await t.waitFor(() => {
       assert.equal(connections.size, 0);
@@ -2926,7 +3014,11 @@ const mcpTests = () => {
     const controller = new AbortController();
     const pending = client.callTool(
       {
-        arguments: { command: ["fixture"], processId: "fixture-cancel" },
+        arguments: {
+          command: ["fixture"],
+          disableTimeout: true,
+          processId: "fixture-cancel"
+        },
         name: "codex_command_exec"
       },
       undefined,

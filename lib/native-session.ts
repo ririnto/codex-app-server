@@ -80,7 +80,8 @@ export const createNativeSessions = (
       client = await pending;
       client.events.addEventListener("notification", receive);
       const result = await client.request(method, params, {
-        signal: extra?.signal
+        signal: extra?.signal,
+        useRequestTimeout: false
       });
       response = notifications.length
         ? { ...z.record(z.string(), z.unknown()).parse(result), notifications }
