@@ -181,14 +181,17 @@ export const openClient = async ({
   const request = async (
     method: string,
     params: unknown,
-    { signal: requestAbort }: { signal?: AbortSignal } = {}
+    {
+      signal: requestAbort,
+      useRequestTimeout = true
+    }: { signal?: AbortSignal; useRequestTimeout?: boolean } = {}
   ) => {
     closed.signal.throwIfAborted();
     requestAbort?.throwIfAborted();
     nextId += 1;
     const id = nextId;
     const requestSignal = AbortSignal.any([
-      AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ...(useRequestTimeout ? [AbortSignal.timeout(REQUEST_TIMEOUT_MS)] : []),
       closed.signal,
       ...(requestAbort ? [requestAbort] : [])
     ]);

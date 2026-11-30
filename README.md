@@ -76,6 +76,8 @@ Each tool call connects to `CODEX_APP_SERVER_SOCKET` when set.
 Otherwise, it uses `app-server-control/app-server-control.sock` under `CODEX_HOME`, defaulting to `~/.codex`.
 Inspection and immediate calls initialize their own connection and close it after the result.
 Native commands retain their connection while execution is pending, allowing concurrent write, resize, and terminate tools for that process ID.
+For `command/exec`, the app-server applies its default timeout, an explicit `timeoutMs`, or `disableTimeout` as requested.
+Other native requests keep the client's five-minute deadline.
 Streamed command output is returned as native `command/exec/outputDelta` entries in the final result's `notifications` array.
 Filesystem watches keep their connections until native unwatch, socket loss, or MCP transport closure.
 Watch changes use standard MCP logging notifications without retaining event history.
