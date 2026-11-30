@@ -30,7 +30,8 @@ The Monitor input selects idle, failed, and systemError events with the executab
 Include `failed` and `systemError` when waiting for completion so failures cannot be mistaken for quiet success.
 The command uses the same `CODEX_APP_SERVER_SOCKET` or `CODEX_HOME` selection as the MCP server.
 It starts no daemon, acquires no writer, and refuses server-initiated requests.
-Event intake follows stdout backpressure, while a separate read-only socket handles initial and idle inspections without blocking their responses.
+Event intake follows stdout backpressure.
+A separate read-only socket handles initial and idle inspections without blocking their responses.
 Both sockets close when the watch ends.
 
 ## Set the deadline and re-arm watches
@@ -87,7 +88,12 @@ Explicitly included unnamed events use null when absent.
 Naming a thread later does not replay suppressed statuses or terminal outcomes.
 The ready-to-use Monitor input inherits the executable's named-thread default.
 Unchanged states remain quiet.
-`active` means work is running, `idle` means the thread stopped being active, and `notLoaded` means it left daemon memory.
+The native statuses describe the thread as follows.
+
+- `active` means work is running.
+- `idle` means the thread stopped being active.
+- `notLoaded` means the thread left daemon memory.
+
 An idle event alone does not prove successful completion or delivery.
 Use events to trigger fresh tail reads instead of polling thread status.
 Read the tail and receipts before claiming either.
@@ -103,7 +109,8 @@ Native completion timing keeps confirmed pre-launch turns silent during those ra
 Per-thread ingress observations preserve unaffected baselines and correlate startup events buffered behind backpressure.
 Later terminal notifications deduplicate against the silent historical baseline.
 Suppressed historical payloads do not replace fresh terminal identities before later idle inspections.
-When a thread rejects paginated turn reads as unsupported, the monitor reads that thread's turns through `thread/read` instead and keeps reporting failed turns, while other threads keep the paginated read.
+When a thread rejects paginated turn reads as unsupported, the monitor uses `thread/read` for that thread and keeps reporting failed turns.
+Other threads keep the paginated read.
 A thread whose rollout file is still empty or whose history is not materialized yet has its inspection deferred to its next status change instead of reporting an error.
 At most 128 threads stay deferred.
 The oldest deferred thread is dropped silently past that cap and its inspection resumes at its next idle transition.
@@ -129,7 +136,8 @@ For errors such as `model_not_found`, preserve the native details, inspect the a
 
 A native `threadStatus` with `systemError` describes that thread's state.
 An `inspection` event with `systemError` describes a failed read and leaves other selected threads running.
-A `capability` event with `systemError` and `threadId: null` appears once per run when a thread supports no turn read, and terminal notifications still report failures.
+A `capability` event with `systemError` and `threadId: null` appears once per run when a thread supports no turn read.
+Terminal notifications still report failures.
 A `transport` event with `systemError` and `threadId: null` describes the monitor connection and ends the process.
 Startup configuration and initialization failures also use `transport` and exit with code 1.
 Server-initiated requests cannot become status or completion events.

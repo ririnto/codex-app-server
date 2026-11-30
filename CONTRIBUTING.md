@@ -21,8 +21,13 @@ Apply the check-selection and fixture requirements in [AGENTS.md](AGENTS.md#vali
 Inspect changed human-facing documents for rendered readability and verify their links.
 Record exact commands, exit codes, coverage, and limitations.
 Reuse passing evidence only while its relevant inputs, configuration, and toolchain remain unchanged.
-Label actual checks ACTUAL, unchanged proof REUSED, and unavailable checks NOT RUN with the cause.
-Label failed attempts FAILED without replacing them with later passing results.
+Label verification evidence as follows.
+
+- ACTUAL for a check that ran.
+- REUSED for unchanged proof.
+- NOT RUN for an unavailable check, with the cause.
+- FAILED for a failed attempt, even if a later attempt passes.
+
 Source and fixture checks do not establish live host acceptance.
 
 ## Commits And Pull Requests

@@ -9,7 +9,8 @@ Use [CONTRIBUTING.md](CONTRIBUTING.md) for contribution procedures and verificat
 
 Keep runtime entry points at repository root and supporting runtime modules in `lib/`.
 Keep native monitor registration in `monitor.ts` and `lib/monitor.ts`, release gates in `release/`, and disposable fixtures in `tests/`.
-Keep lint rules in `rules/` and GitHub automation in `.github/`.
+Keep lint rules and their check scripts in `rules/`.
+Keep GitHub automation in `.github/`.
 Keep consumer workflows in `skills/` and declare that directory in both host manifests.
 Put skill-owned executable helpers in the owning skill's `scripts/` directory when helpers are needed.
 Do not introduce generic top-level `scripts/`, `tools/`, or `bin/` directories.
@@ -83,6 +84,8 @@ Use `.yaml` unless the consuming platform requires another filename.
 Write repository guidance and agent-to-agent communication in concise English.
 Write complete prose sentences, one sentence per source line, and separate paragraphs with blank lines.
 Do not join sentences with semicolons or use em dashes.
+Use at most one sentence per table cell.
+Use lists for enumerations that readers need to scan.
 Preserve technical meaning, permissions, code, metadata, exact quotations, licenses, and required table syntax.
 Keep conditions and exceptions beside their governed action.
 Use ASCII diagrams and verify local Markdown links.

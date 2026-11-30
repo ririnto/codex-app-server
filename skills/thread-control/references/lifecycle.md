@@ -22,8 +22,10 @@ codex archive --remote unix:// AUTHORIZED_THREAD_ID
 ```
 
 Read back exact native metadata and the archived inventory before any deletion.
-Verify the archive outcome for every affected descendant rather than treating the parent's receipt as complete proof.
-Use `codex_methods` to inspect the current `thread/list` schema, then its discovered native tool to list archived threads.
+Verify the archive outcome for every affected descendant.
+The parent's archive receipt alone does not establish the outcome for its descendants.
+Use `codex_methods` to inspect the current `thread/list` schema.
+Use the discovered native tool to list archived threads.
 Preserve an archive refusal and let the owning host release its writer instead of bypassing the lock.
 An archive receipt does not prove filesystem removal or release every associated resource.
 
