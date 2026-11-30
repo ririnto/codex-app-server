@@ -1,6 +1,17 @@
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
-import { withClient } from "#lib/connection";
+import { openClient } from "#lib/connection";
+
+const toolResult = CallToolResultSchema.extend({
+  isError: z
+    .boolean()
+    .nullish()
+    .transform((value) => value ?? undefined),
+  structuredContent: CallToolResultSchema.shape.structuredContent
+    .nullable()
+    .transform((value) => value ?? undefined)
+});
 
 /**
  * Register the configured MCP tool proxy using a temporary ephemeral thread.
@@ -36,11 +47,12 @@ export const registerMcpTool = (
           )
       }
     },
-    withClient(
-      async (
-        client,
-        { arguments: toolArguments = {}, server: serverName, tool }
-      ) => {
+    async (
+      { arguments: toolArguments = {}, server: serverName, tool },
+      { signal }
+    ) => {
+      const client = await openClient({ signal });
+      try {
         const { thread } = z
           .looseObject({ thread: z.looseObject({ id: z.string() }) })
           .parse(
@@ -49,25 +61,17 @@ export const registerMcpTool = (
               ephemeral: true
             })
           );
-        const result = z
-          .looseObject({
-            content: z.unknown().optional(),
-            isError: z.boolean().nullish(),
-            structuredContent: z.unknown().optional()
+        return toolResult.parse(
+          await client.request("mcpServer/tool/call", {
+            arguments: toolArguments,
+            server: serverName,
+            threadId: thread.id,
+            tool
           })
-          .parse(
-            await client.request("mcpServer/tool/call", {
-              arguments: toolArguments,
-              server: serverName,
-              threadId: thread.id,
-              tool
-            })
-          );
-        if (result.isError === true) {
-          throw new TypeError(JSON.stringify(result.content ?? result));
-        }
-        return result.structuredContent ?? result.content ?? result;
+        );
+      } finally {
+        client.close();
       }
-    )
+    }
   );
 };
