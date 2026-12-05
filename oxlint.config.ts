@@ -7,5 +7,6 @@ import core from "ultracite/oxlint/core";
 export default defineConfig({
   env: core.env,
   extends: [core],
-  options: { typeAware: true }
+  options: { typeAware: true },
+  rules: { "prefer-named-capture-group": "error" }
 });

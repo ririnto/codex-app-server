@@ -22,8 +22,6 @@ Add abstractions only for a requirement or another real caller.
 Use the Node.js engine range declared in `package.json` and the pnpm version declared in `package.json`.
 Run `pnpm install` after dependency changes and keep the lockfile consistent.
 Keep runtime dependencies npm-compatible because installed plugins use local `npm exec` packaging.
-Store shared development dependency versions in `pnpm-workspace.yaml` and reference its catalogs.
-Use caret `^x.y.z` ranges in pnpm catalogs and never pin versions with a commit hash.
 Keep runtime dependency versions in `package.json` so packaging needs no workspace configuration.
 Prefer maintained LTS dependency lines and use stable releases when no LTS line exists.
 Use existing Node.js, pnpm, and lint tools before adding packages or custom implementations.
@@ -35,7 +33,7 @@ Use Ultracite as the only caller of Oxlint and Oxfmt.
 
 ## Preserve regular expression behavior
 
-Use named regex capture groups and access full matches or subgroups by name.
+Access full regex matches or subgroups by name.
 Use named regex backreferences and replacement references instead of positional references.
 Preserve match selection, optional groups, flags, Unicode behavior, iteration, offsets, replacement semantics, and failure behavior when changing regular expressions.
 Prefer an existing parser or literal operation when it expresses the requirement more clearly.
@@ -67,8 +65,7 @@ Call the result inconclusive when a side is untuned or correctness, timed work, 
 Keep `.markdownlint-cli2.jsonc` set to `gitignore: true` and compact table-column style.
 Sort configuration object keys and preserve array order and values.
 Keep explicit Markdownlint ignores empty unless a concrete file cannot be covered by `.gitignore`.
-Declare Husky as a catalog-backed development dependency, run `husky` and the package build from `prepare`, and keep real hooks under `.husky/`.
-Have the hooks invoke the package's pre-commit and pre-push scripts.
+Run `husky` and the package build from `prepare`.
 Do not disable rules, add suppressions, or weaken configuration to make checks pass.
 
 ## Write and structure code

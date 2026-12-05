@@ -40,7 +40,7 @@ const mcpSchema = z.looseObject({
   )
 });
 const workspaceSchema = z.looseObject({
-  catalog: z.looseObject({ husky: z.string() })
+  catalog: z.record(z.string(), z.string().regex(/^\^\d+\.\d+\.\d+$/u))
 });
 const readJson = async <S extends z.ZodType>(
   directory: string,
@@ -300,6 +300,53 @@ await test("both hosts resolve the shared conventional skill and their own MCP c
   assert.deepEqual(codexServer.env, claudeServer.env);
   assert.equal(codexServer.cwd, "./");
   assert.ok(codexServer.args.every((argument) => !argument.includes("${")));
+});
+
+await test("the standalone npm package and Git hooks use the declared tooling", async (t) => {
+  const { directory, runners } = await launchPaths(t);
+  const pkg = await readJson(
+    root,
+    "package.json",
+    z.object({
+      dependencies: z.record(z.string(), z.string()),
+      devDependencies: z.record(z.string(), z.literal("catalog:")),
+      scripts: z.record(z.string(), z.string())
+    })
+  );
+  const workspace = workspaceSchema.parse(
+    yamlParser(await readFile(path.join(root, "pnpm-workspace.yaml"), "utf-8"))
+  );
+  assert.ok(pkg.devDependencies.husky, "Declare Husky as a development tool");
+  for (const name of Object.keys(pkg.devDependencies)) {
+    assert.ok(workspace.catalog[name], `Declare ${name} in the pnpm catalog`);
+  }
+  for (const [name, version] of Object.entries(pkg.dependencies)) {
+    assert.ok(
+      !["catalog:", "link:", "workspace:"].some((prefix) =>
+        version.startsWith(prefix)
+      ),
+      `Give ${name} a dependency specifier that npm can install`
+    );
+  }
+  assert.match(pkg.scripts.prepare ?? "", /\bhusky\b.*&&.*\bnpm run build\b/u);
+  await Promise.all(
+    ["pre-commit", "pre-push"].map(async (hook) => {
+      assert.ok(pkg.scripts[hook], `Declare the ${hook} package script`);
+      const result = await execa("/bin/sh", [path.join(root, ".husky", hook)], {
+        cwd: directory,
+        env: { PATH: runners },
+        extendEnv: false,
+        input: "fixture input\n",
+        reject: false
+      });
+      assert.equal(result.exitCode, 23, `${hook} must propagate pnpm's exit`);
+      assert.deepEqual(result.stdout.split("\n").slice(1), [
+        path.join(runners, "pnpm"),
+        "fixture input",
+        hook
+      ]);
+    })
+  );
 });
 
 await test("the installed-root skill retains valid metadata, conditional references, and its Monitor asset", async (t) => {
