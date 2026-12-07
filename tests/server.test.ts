@@ -3181,6 +3181,25 @@ const monitor = (
   return { child, events, exited };
 };
 
+const awaitMonitorStartup = async (
+  startupRead: Promise<undefined>,
+  exited: Promise<unknown>
+) => {
+  const expired = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    expired.reject(new Error("Monitor did not send its startup read"));
+  }, 1000);
+  try {
+    await Promise.race([
+      startupRead,
+      exited.then(() => assert.fail("Monitor exited before its startup read")),
+      expired.promise
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 const monitorTests = () => {
   void test("source monitor watches configured native transitions and classifies terminal failures", async (t) => {
     let status = "active";
@@ -3652,6 +3671,7 @@ const monitorTests = () => {
         status: "failed"
       };
       let name: string | null = null;
+      const startupRead = Promise.withResolvers<undefined>();
       const { connections, requests, socket } = await socketFixture(
         t,
         ({ message, reply }) => {
@@ -3665,6 +3685,9 @@ const monitorTests = () => {
                       : [turn]
                 }
           );
+          if (message.method === "thread/read") {
+            startupRead.resolve(undefined);
+          }
         }
       );
       const { child, events, exited } = monitor(t, socket, [
@@ -3673,9 +3696,7 @@ const monitorTests = () => {
         "*",
         ...(includePreviousNotLoaded ? ["--include-previous-not-loaded"] : [])
       ]);
-      await t.waitFor(() => {
-        assert.ok(requests.some(({ method }) => method === "thread/read"));
-      });
+      await awaitMonitorStartup(startupRead.promise, exited);
       await delay(30);
       assert.equal(events.length, 0);
       const [owner] = connections;
@@ -3791,6 +3812,7 @@ const monitorTests = () => {
           id: "historical",
           status: "failed"
         };
+        const startupRead = Promise.withResolvers<undefined>();
         const { connections, requests, socket } = await socketFixture(
           t,
           ({ message, reply }) => {
@@ -3809,6 +3831,9 @@ const monitorTests = () => {
                         : [turn]
                   }
             );
+            if (message.method === "thread/read") {
+              startupRead.resolve(undefined);
+            }
           }
         );
         const { child, events, exited } = monitor(t, socket, [
@@ -3825,9 +3850,7 @@ const monitorTests = () => {
               ]
             : [])
         ]);
-        await t.waitFor(() => {
-          assert.ok(requests.some(({ method }) => method === "thread/read"));
-        });
+        await awaitMonitorStartup(startupRead.promise, exited);
         await delay(30);
         assert.equal(events.length, 0);
         const [owner] = connections;
@@ -7429,11 +7452,7 @@ const monitorTests = () => {
   }
 };
 
-await suite("Server suites", { concurrency: 2 }, () => {
+await suite("Server suites", () => {
   void suite("MCP tools and native sessions", { concurrency }, mcpTests);
-  void suite(
-    "Monitor and active-turn lifecycle",
-    { concurrency },
-    monitorTests
-  );
+  void suite("Monitor and active-turn lifecycle", monitorTests);
 });
