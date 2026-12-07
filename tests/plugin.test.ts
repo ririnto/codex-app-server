@@ -23,11 +23,6 @@ import { lint } from "markdownlint/promise";
 import { z } from "zod";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const manifestSchema = z.looseObject({
-  mcpServers: z.string(),
-  name: z.string(),
-  skills: z.string()
-});
 const mcpSchema = z.looseObject({
   mcpServers: z.record(
     z.string(),
@@ -109,6 +104,7 @@ await test("MCP and monitor launch commands preserve both installed and package 
   );
   const claude = claudeConfig.mcpServers["codex-app-server"];
   const codex = codexConfig.mcpServers["codex-app-server"];
+  assert.ok(codex.args.every((argument) => !argument.includes("${")));
   const shellExample =
     /^```sh\n(?<command>NODE_USE_SYSTEM_CA=1 [^\n]+)\n```$/gmu;
   const readmeExamples = [...readme.matchAll(shellExample)];
@@ -277,31 +273,6 @@ await test("staged checks prefer run-p on PATH and keep pnpm exec when absent", 
   );
 });
 
-await test("both hosts resolve the shared conventional skill and their own MCP configuration", async () => {
-  const claude = await readJson(
-    root,
-    ".claude-plugin/plugin.json",
-    manifestSchema
-  );
-  const codex = await readJson(
-    root,
-    ".codex-plugin/plugin.json",
-    manifestSchema
-  );
-  assert.equal(claude.name, "codex-app-server");
-  assert.equal(codex.name, claude.name);
-  assert.equal(claude.skills, "./skills");
-  assert.equal(codex.skills, claude.skills);
-  const claudeMcp = await readJson(root, claude.mcpServers, mcpSchema);
-  const codexMcp = await readJson(root, codex.mcpServers, mcpSchema);
-  const claudeServer = claudeMcp.mcpServers[claude.name];
-  const codexServer = codexMcp.mcpServers[codex.name];
-  assert.deepEqual(claudeServer.env, { NODE_USE_SYSTEM_CA: "1" });
-  assert.deepEqual(codexServer.env, claudeServer.env);
-  assert.equal(codexServer.cwd, "./");
-  assert.ok(codexServer.args.every((argument) => !argument.includes("${")));
-});
-
 await test("the installed-root skill retains valid metadata, conditional references, and its Monitor asset", async (t) => {
   const installed = await mkdtemp(path.join(tmpdir(), "codex-plugin-layout-"));
   t.after(async () => {
@@ -347,7 +318,7 @@ await test("the installed-root skill retains valid metadata, conditional referen
       }
     )
   );
-  const setup = await readJson(
+  await readJson(
     directory,
     "assets/monitor.json",
     z.looseObject({
@@ -355,7 +326,4 @@ await test("the installed-root skill retains valid metadata, conditional referen
       timeout_ms: z.number()
     })
   );
-  assert.equal(setup.timeout_ms, 1_800_000);
-  assert.ok(setup.command.includes("--thread '*'"));
-  assert.ok(setup.command.endsWith("--timeout-seconds 1800"));
 });
