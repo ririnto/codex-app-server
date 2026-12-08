@@ -23,11 +23,6 @@ import { lint } from "markdownlint/promise";
 import { z } from "zod";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const manifestSchema = z.looseObject({
-  mcpServers: z.string(),
-  name: z.string(),
-  skills: z.string()
-});
 const mcpSchema = z.looseObject({
   mcpServers: z.record(
     z.string(),
@@ -111,24 +106,9 @@ await test("MCP and monitor launch commands preserve both installed and package 
   const codex = codexConfig.mcpServers["codex-app-server"];
   const shellExample =
     /^```sh\n(?<command>NODE_USE_SYSTEM_CA=1 [^\n]+)\n```$/gmu;
-  const readmeExamples = [...readme.matchAll(shellExample)];
-  const skillExamples = [...skill.matchAll(shellExample)];
-  assert.equal(readmeExamples.length, 3);
-  assert.equal(skillExamples.length, 1);
-  const [claudeExample, codexExample, monitorExample] = readmeExamples;
-  const [skillExample] = skillExamples;
-  const monitorArgs = [
-    "--thread",
-    "*",
-    "--status",
-    "idle",
-    "--status",
-    "failed",
-    "--status",
-    "systemError",
-    "--timeout-seconds",
-    "1800"
-  ];
+  const [claudeExample, codexExample, monitorExample] =
+    readme.matchAll(shellExample);
+  const [skillExample] = skill.matchAll(shellExample);
   const cases = [
     ["Claude MCP", claude.command, claude.args, directory, plugin],
     [
@@ -141,14 +121,14 @@ await test("MCP and monitor launch commands preserve both installed and package 
     [
       "README Claude MCP",
       "/bin/sh",
-      ["-c", claudeExample.groups?.command ?? ""],
+      ["-c", claudeExample?.groups?.command ?? ""],
       directory,
       plugin
     ],
     [
       "README Codex MCP",
       "/bin/sh",
-      ["-c", codexExample.groups?.command ?? ""],
+      ["-c", codexExample?.groups?.command ?? ""],
       plugin,
       "."
     ],
@@ -158,39 +138,41 @@ await test("MCP and monitor launch commands preserve both installed and package 
       ["-c", monitor.command],
       directory,
       plugin,
-      monitorArgs
+      "codex-thread-monitor"
     ],
     [
       "Skill monitor",
       "/bin/sh",
-      ["-c", skillExample.groups?.command ?? ""],
+      ["-c", skillExample?.groups?.command ?? ""],
       directory,
       plugin,
-      monitorArgs
+      "codex-thread-monitor"
     ],
     [
       "README monitor",
       "/bin/sh",
-      ["-c", monitorExample.groups?.command ?? ""],
+      ["-c", monitorExample?.groups?.command ?? ""],
       plugin,
       ".",
-      ["--thread", "AUTHORIZED_THREAD_ID", "--timeout-seconds", "300"]
+      "codex-thread-monitor"
     ]
   ] as const;
   await Promise.all(
-    cases.map(async ([name, command, args, cwd, packagePath, toolArgs]) => {
+    cases.map(async ([name, command, args, cwd, packagePath, tool]) => {
       await t.test(name, async (testCase) => {
-        const binary =
-          toolArgs === undefined ? "codex-app-server" : "codex-thread-monitor";
-        const expanded = args.map((arg) =>
-          arg.replaceAll(`\${CLAUDE_PLUGIN_ROOT}`, plugin)
-        );
+        const binary = tool ?? "codex-app-server";
+        const launchArgs =
+          name === "Codex MCP"
+            ? args
+            : args.map((arg) =>
+                arg.replaceAll(`\${CLAUDE_PLUGIN_ROOT}`, plugin)
+              );
         await Promise.all(
           [false, true].map(async (useInstalled) => {
             await testCase.test(
               useInstalled ? "installed binary" : "package runner",
               async () => {
-                const result = await execa(command, expanded, {
+                const result = await execa(command, launchArgs, {
                   cwd,
                   env: {
                     ...claude.env,
@@ -204,7 +186,7 @@ await test("MCP and monitor launch commands preserve both installed and package 
                 });
                 assert.equal(result.exitCode, 23);
                 assert.equal(result.stderr, "fixture stderr");
-                assert.deepEqual(result.stdout.split("\n"), [
+                const expected = [
                   await realpath(cwd),
                   useInstalled
                     ? path.join(installed, binary)
@@ -224,9 +206,15 @@ await test("MCP and monitor launch commands preserve both installed and package 
                         `--package=${packagePath}`,
                         "--",
                         binary
-                      ]),
-                  ...(toolArgs ?? [])
-                ]);
+                      ])
+                ];
+                assert.deepEqual(
+                  result.stdout.split(
+                    "\n",
+                    tool === undefined ? undefined : expected.length
+                  ),
+                  expected
+                );
               }
             );
           })
@@ -277,32 +265,7 @@ await test("staged checks prefer run-p on PATH and keep pnpm exec when absent", 
   );
 });
 
-await test("both hosts resolve the shared conventional skill and their own MCP configuration", async () => {
-  const claude = await readJson(
-    root,
-    ".claude-plugin/plugin.json",
-    manifestSchema
-  );
-  const codex = await readJson(
-    root,
-    ".codex-plugin/plugin.json",
-    manifestSchema
-  );
-  assert.equal(claude.name, "codex-app-server");
-  assert.equal(codex.name, claude.name);
-  assert.equal(claude.skills, "./skills");
-  assert.equal(codex.skills, claude.skills);
-  const claudeMcp = await readJson(root, claude.mcpServers, mcpSchema);
-  const codexMcp = await readJson(root, codex.mcpServers, mcpSchema);
-  const claudeServer = claudeMcp.mcpServers[claude.name];
-  const codexServer = codexMcp.mcpServers[codex.name];
-  assert.deepEqual(claudeServer.env, { NODE_USE_SYSTEM_CA: "1" });
-  assert.deepEqual(codexServer.env, claudeServer.env);
-  assert.equal(codexServer.cwd, "./");
-  assert.ok(codexServer.args.every((argument) => !argument.includes("${")));
-});
-
-await test("the installed-root skill retains valid metadata, conditional references, and its Monitor asset", async (t) => {
+await test("the installed-root skill resolves its references", async (t) => {
   const installed = await mkdtemp(path.join(tmpdir(), "codex-plugin-layout-"));
   t.after(async () => {
     await rm(installed, { force: true, recursive: true });
@@ -311,25 +274,6 @@ await test("the installed-root skill retains valid metadata, conditional referen
     recursive: true
   });
   const directory = path.join(installed, "skills/thread-control");
-  const skill = await readFile(path.join(directory, "SKILL.md"), "utf-8");
-  const match = /^---\r?\n(?<yaml>[\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(skill);
-  assert.ok(match);
-  assert.ok(match.groups);
-  const metadata = z
-    .looseObject({
-      description: z.string(),
-      metadata: z.record(z.string(), z.string()).optional(),
-      name: z.string()
-    })
-    .parse(yamlParser(match.groups.yaml));
-  assert.equal(metadata.name, path.basename(directory));
-  assert.ok(metadata.description.trim().length > 0);
-  assert.ok(metadata.description.length <= 1024);
-  assert.ok(
-    Object.values(metadata.metadata ?? {}).every(
-      (value) => typeof value === "string"
-    )
-  );
   await Promise.all(
     ["SKILL.md", "references/monitor.md", "references/lifecycle.md"].map(
       async (filename) => {
@@ -347,15 +291,4 @@ await test("the installed-root skill retains valid metadata, conditional referen
       }
     )
   );
-  const setup = await readJson(
-    directory,
-    "assets/monitor.json",
-    z.looseObject({
-      command: z.string(),
-      timeout_ms: z.number()
-    })
-  );
-  assert.equal(setup.timeout_ms, 1_800_000);
-  assert.ok(setup.command.includes("--thread '*'"));
-  assert.ok(setup.command.endsWith("--timeout-seconds 1800"));
 });

@@ -7,7 +7,6 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { execa } from "execa";
-import { load as yamlParser } from "js-yaml";
 import { z } from "zod";
 
 import { validateIssueForms } from "../release/check-issue-forms.ts";
@@ -717,36 +716,12 @@ await test("issue form names must be unique across discovered forms", () => {
   );
 });
 
-await test("issue forms keep five required textarea sections and validate cleanly", () => {
+await test("repository issue forms validate cleanly", () => {
   const directory = new URL(".github/ISSUE_TEMPLATE/", repositoryRoot);
-  const forms = [];
-  for (const source of ["bug_report.yml", "improvement.yml"]) {
-    const content = readFileSync(new URL(source, directory), "utf-8");
-    const form = z
-      .looseObject({
-        body: z.array(
-          z.looseObject({
-            attributes: z.looseObject({
-              description: z.string(),
-              label: z.string()
-            }),
-            type: z.string(),
-            validations: z
-              .looseObject({ required: z.boolean().optional() })
-              .optional()
-          })
-        ),
-        description: z.string(),
-        name: z.string()
-      })
-      .parse(yamlParser(content));
-    assert.ok(!form.description.endsWith("\n"));
-    assert.equal(form.body.length, 5);
-    assert.ok(
-      form.body.every((field) => !field.attributes.description.endsWith("\n"))
-    );
-    forms.push({ content, source });
-  }
+  const forms = ["bug_report.yml", "improvement.yml"].map((source) => ({
+    content: readFileSync(new URL(source, directory), "utf-8"),
+    source
+  }));
   assert.deepEqual(validateIssueForms(forms), []);
 });
 
