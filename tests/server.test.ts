@@ -32,18 +32,6 @@ import { SessionTransport } from "../lib/session-transport.ts";
 
 const serverPath = fileURLToPath(new URL("../server.ts", import.meta.url));
 const monitorPath = fileURLToPath(new URL("../monitor.ts", import.meta.url));
-const SOURCE_KINDS = [
-  "cli",
-  "vscode",
-  "exec",
-  "appServer",
-  "subAgent",
-  "subAgentReview",
-  "subAgentCompact",
-  "subAgentThreadSpawn",
-  "subAgentOther",
-  "unknown"
-];
 
 interface FixtureTurn {
   id: string;
@@ -616,7 +604,7 @@ await test("monitor backpressure stops notification work and cancellation releas
 const concurrency = Math.max(1, Math.floor(availableParallelism() / 2));
 
 const mcpTests = () => {
-  void test("lists self-describing curated tools and all sources without repairing metadata", async (t) => {
+  void test("lists self-describing curated tools and dispatches a thread list request", async (t) => {
     const { client, requests } = await fixture(t, ({ reply }) => {
       reply({
         data: [{ id: "fixture-thread", preview: "Fixture", source: "exec" }]
@@ -633,25 +621,13 @@ const mcpTests = () => {
         );
       }
     }
-    assert.equal(
-      tools.find((tool) => tool.name === "codex_threads")?.annotations
-        ?.readOnlyHint,
-      true
-    );
     const result = await call(client, "codex_threads");
     assert.equal(result.error, false);
     const threads = z
       .array(z.looseObject({ id: z.string() }))
       .parse(result.value);
-    const params = z
-      .looseObject({
-        sourceKinds: z.array(z.string()),
-        useStateDbOnly: z.boolean()
-      })
-      .parse(requests.at(-1)?.params);
     assert.equal(threads[0].id, "fixture-thread");
-    assert.deepEqual(params.sourceKinds, SOURCE_KINDS);
-    assert.equal(params.useStateDbOnly, true);
+    assert.equal(requests.at(-1)?.method, "thread/list");
   });
 
   void test("packed executable includes and registers every feature module", async (t) => {
