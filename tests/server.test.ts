@@ -190,7 +190,7 @@ const socketFixture = async (
     await httpClosed;
     await rm(directory, { force: true, recursive: true });
   });
-  return { connections, directory, requests, socket };
+  return { connections, directory, requests, socket, wsServer };
 };
 
 const fixture = async (
@@ -3090,6 +3090,46 @@ const monitor = (
   return { child, events, exited };
 };
 
+const monitorAtStartup = async (
+  context: import("node:test").TestContext,
+  { requests, socket, wsServer }: Awaited<ReturnType<typeof socketFixture>>,
+  args: string[],
+  delayConnection = true
+) => {
+  const startedAt = performance.now();
+  const connected = once(wsServer, "connection", {
+    signal: context.signal
+  });
+  const preload = encodeURIComponent(
+    'import { setTimeout } from "node:timers/promises"; await setTimeout(1200);'
+  );
+  const running = monitor(
+    context,
+    socket,
+    args,
+    delayConnection
+      ? {
+          NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=data:text/javascript,${preload}`
+        }
+      : {}
+  );
+  context.after(() => {
+    context.diagnostic(
+      `Monitor requests: ${requests.map(({ method }) => method).join(", ")}`
+    );
+  });
+  await Promise.race([
+    connected,
+    running.exited.then(([code, signal]) =>
+      assert.fail(`Monitor exited before connecting: ${code ?? signal}`)
+    )
+  ]);
+  context.diagnostic(
+    `Monitor connected after ${Math.round(performance.now() - startedAt)} ms`
+  );
+  return running;
+};
+
 const monitorTests = () => {
   void test("source monitor watches configured native transitions and classifies terminal failures", async (t) => {
     let status = "active";
@@ -3468,102 +3508,107 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor deduplicates snapshot failures across an older startup notification backlog", async (t) => {
-    const error = {
-      code: "model_not_found",
-      message: "Fixture model is absent"
-    };
-    let injected = false;
-    const { connections, socket } = await socketFixture(
-      t,
-      ({ message, reply, connections: targets }) => {
-        if (message.method === "thread/turns/list") {
-          if (!injected) {
-            injected = true;
-            const [owner] = targets;
-            for (const id of ["older", "newer", "older"]) {
-              owner.send(
-                JSON.stringify({
-                  method: "turn/completed",
-                  params: {
-                    threadId: "watched",
-                    turn: { error, id, status: "failed" }
-                  }
-                })
-              );
+  void test(
+    "monitor deduplicates snapshot failures across an older startup notification backlog",
+    { timeout: 10_000 },
+    async (t) => {
+      const error = {
+        code: "model_not_found",
+        message: "Fixture model is absent"
+      };
+      let injected = false;
+      const startupFixture = await socketFixture(
+        t,
+        ({ message, reply, connections: targets }) => {
+          if (message.method === "thread/turns/list") {
+            if (!injected) {
+              injected = true;
+              const [owner] = targets;
+              for (const id of ["older", "newer", "older"]) {
+                owner.send(
+                  JSON.stringify({
+                    method: "turn/completed",
+                    params: {
+                      threadId: "watched",
+                      turn: { error, id, status: "failed" }
+                    }
+                  })
+                );
+              }
             }
+            reply({ data: [{ error, id: "newer", status: "failed" }] });
+          } else {
+            reply({ thread: { status: "idle" } });
           }
-          reply({ data: [{ error, id: "newer", status: "failed" }] });
-        } else {
-          reply({ thread: { status: "idle" } });
         }
+      );
+      const { connections } = startupFixture;
+      const { child, events, exited } = await monitorAtStartup(
+        t,
+        startupFixture,
+        ["--include-unnamed", "--include-initial", "--thread", "watched"]
+      );
+      await t.waitFor(() => {
+        assert.equal(events.length, 3);
+      });
+      assert.equal(events[0].event, "threadStatus");
+      assert.equal(events[0].previous, null);
+      assert.equal(events[0].status, "idle");
+      assert.deepEqual(
+        events
+          .filter((event) => event.event === "turnError")
+          .map((event) => event.turnId),
+        ["older", "newer"]
+      );
+      const [owner] = connections;
+      for (const id of ["newer", "future", "newer"]) {
+        owner.send(
+          JSON.stringify({
+            method: "turn/completed",
+            params: {
+              threadId: "watched",
+              turn: { error, id, status: "failed" }
+            }
+          })
+        );
       }
-    );
-    const { child, events, exited } = monitor(t, socket, [
-      "--include-unnamed",
-      "--include-initial",
-      "--thread",
-      "watched"
-    ]);
-    await t.waitFor(() => {
-      assert.equal(events.length, 3);
-    });
-    assert.equal(events[0].event, "threadStatus");
-    assert.equal(events[0].previous, null);
-    assert.equal(events[0].status, "idle");
-    assert.deepEqual(
-      events
-        .filter((event) => event.event === "turnError")
-        .map((event) => event.turnId),
-      ["older", "newer"]
-    );
-    const [owner] = connections;
-    for (const id of ["newer", "future", "newer"]) {
       owner.send(
         JSON.stringify({
-          method: "turn/completed",
-          params: {
-            threadId: "watched",
-            turn: { error, id, status: "failed" }
-          }
+          method: "thread/status/changed",
+          params: { status: "idle", threadId: "watched" }
         })
       );
+      await t.waitFor(() => {
+        assert.equal(events.length, 4);
+      });
+      await delay(50);
+      assert.deepEqual(
+        events
+          .filter((event) => event.event === "turnError")
+          .map((event) => event.turnId),
+        ["older", "newer", "future"]
+      );
+      child.kill("SIGTERM");
+      assert.deepEqual(await exited, [0, null]);
+      await t.waitFor(() => {
+        assert.equal(connections.size, 0);
+      });
     }
-    owner.send(
-      JSON.stringify({
-        method: "thread/status/changed",
-        params: { status: "idle", threadId: "watched" }
-      })
-    );
-    await t.waitFor(() => {
-      assert.equal(events.length, 4);
-    });
-    await delay(50);
-    assert.deepEqual(
-      events
-        .filter((event) => event.event === "turnError")
-        .map((event) => event.turnId),
-      ["older", "newer", "future"]
-    );
-    child.kill("SIGTERM");
-    assert.deepEqual(await exited, [0, null]);
-    await t.waitFor(() => {
-      assert.equal(connections.size, 0);
-    });
-  });
+  );
 
   for (const includePreviousNotLoaded of [false, true]) {
-    void test(`monitor selects unloaded terminal successes separately and retains fresh failures: ${includePreviousNotLoaded}`, async (t) => {
-      let turn: FixtureTurn = {
-        completedAt: 0,
-        id: "historical",
-        items: [],
-        status: "failed"
-      };
-      let name: string | null = null;
-      const { connections, requests, socket } = await socketFixture(
-        t,
-        ({ message, reply }) => {
+    void test(
+      `monitor selects unloaded terminal successes separately and retains fresh failures: ${includePreviousNotLoaded}`,
+      { timeout: 10_000 },
+      async (t) => {
+        let turn: FixtureTurn = {
+          completedAt: 0,
+          id: "historical",
+          items: [],
+          status: "failed"
+        };
+        let name: string | null = null;
+        const startupFixture = await socketFixture(t, ({ message, reply }) => {
           reply(
             message.method === "thread/read"
               ? { thread: { name, status: { type: "notLoaded" } } }
@@ -3574,181 +3619,109 @@ const monitorTests = () => {
                       : [turn]
                 }
           );
-        }
-      );
-      const { child, events, exited } = monitor(t, socket, [
-        "--include-unnamed",
-        "--thread",
-        "*",
-        ...(includePreviousNotLoaded ? ["--include-previous-not-loaded"] : [])
-      ]);
-      await t.waitFor(() => {
-        assert.ok(requests.some(({ method }) => method === "thread/read"));
-      });
-      await delay(30);
-      assert.equal(events.length, 0);
-      const [owner] = connections;
-      const terminal = (completed: unknown) => {
-        owner.send(
-          JSON.stringify({
-            method: "turn/completed",
-            params: { threadId: "watched", turn: completed }
-          })
-        );
-      };
-      terminal({
-        id: "loaded-result",
-        items: [
-          {
-            phase: "final_answer",
-            text: "Synthetic loaded result",
-            type: "agentMessage"
-          }
-        ],
-        status: "completed"
-      });
-      turn = {
-        error: { message: "Synthetic failure" },
-        id: "fresh-failure",
-        items: [
-          {
-            phase: "commentary",
-            text: "Synthetic progress",
-            type: "agentMessage"
-          }
-        ],
-        status: "failed"
-      };
-      terminal(turn);
-      terminal(turn);
-      await t.waitFor(() => {
-        assert.equal(events.length, includePreviousNotLoaded ? 2 : 1);
-      });
-      assert.equal(events.at(-1)?.event, "turnError");
-      assert.equal(events.at(-1)?.previous, "notLoaded");
-      assert.equal(events.at(-1)?.finalMessage, null);
-      assert.equal(events.at(-1)?.threadName, null);
-      assert.deepEqual(events.at(-1)?.error, {
-        message: "Synthetic failure"
-      });
-      if (includePreviousNotLoaded) {
-        assert.equal(events[0].event, "turnCompleted");
-        assert.equal(events[0].previous, "notLoaded");
-        assert.equal(events[0].finalMessage, "Synthetic loaded result");
-      }
-      name = "Synthetic renamed session";
-      turn = {
-        error: { message: "Synthetic distinct failure" },
-        id: "distinct-failure",
-        items: [],
-        status: "failed"
-      };
-      terminal(turn);
-      owner.send(
-        JSON.stringify({
-          method: "thread/status/changed",
-          params: { status: { type: "systemError" }, threadId: "watched" }
-        })
-      );
-      await t.waitFor(() => {
-        assert.equal(events.length, includePreviousNotLoaded ? 4 : 3);
-      });
-      assert.equal(events.at(-2)?.turnId, "distinct-failure");
-      assert.equal(events.at(-2)?.finalMessage, null);
-      assert.equal(events.at(-2)?.threadName, name);
-      assert.equal(events.at(-1)?.status, "systemError");
-      assert.equal(events.at(-1)?.previous, "notLoaded");
-      assert.equal(events.at(-1)?.threadName, name);
-      owner.send(
-        JSON.stringify({
-          method: "thread/status/changed",
-          params: { status: { type: "notLoaded" }, threadId: "watched" }
-        })
-      );
-      owner.send(
-        JSON.stringify({
-          method: "thread/status/changed",
-          params: { status: { type: "idle" }, threadId: "watched" }
-        })
-      );
-      await t.waitFor(() => {
-        assert.equal(
-          requests.filter(({ method }) => method === "thread/turns/list")
-            .length,
-          2
-        );
-      });
-      await delay(30);
-      assert.equal(
-        events.filter(({ turnId }) => turnId === "fresh-failure").length,
-        1
-      );
-      assert.equal(events.length, includePreviousNotLoaded ? 5 : 3);
-      child.kill("SIGTERM");
-      assert.deepEqual(await exited, [0, null]);
-      await t.waitFor(() => {
-        assert.equal(connections.size, 0);
-      });
-    });
-  }
-
-  for (const selection of ["*", "watched"]) {
-    for (const explicitStatuses of [false, true]) {
-      void test(`monitor hides unloaded activity but preserves a real completion: ${selection}/${explicitStatuses}`, async (t) => {
-        let turn: FixtureTurn = {
-          completedAt: 0,
-          id: "historical",
-          status: "failed"
-        };
-        const { connections, requests, socket } = await socketFixture(
+        });
+        const { connections, requests } = startupFixture;
+        const { child, events, exited } = await monitorAtStartup(
           t,
-          ({ message, reply }) => {
-            reply(
-              message.method === "thread/read"
-                ? {
-                    thread: {
-                      name: "Synthetic session",
-                      status: { type: "notLoaded" }
-                    }
-                  }
-                : {
-                    data:
-                      message.method === "thread/loaded/list"
-                        ? ["watched"]
-                        : [turn]
-                  }
-            );
-          }
+          startupFixture,
+          [
+            "--include-unnamed",
+            "--thread",
+            "*",
+            ...(includePreviousNotLoaded
+              ? ["--include-previous-not-loaded"]
+              : [])
+          ]
         );
-        const { child, events, exited } = monitor(t, socket, [
-          "--thread",
-          selection,
-          ...(explicitStatuses
-            ? [
-                "--status",
-                "idle",
-                "--status",
-                "failed",
-                "--status",
-                "systemError"
-              ]
-            : [])
-        ]);
         await t.waitFor(() => {
           assert.ok(requests.some(({ method }) => method === "thread/read"));
         });
         await delay(30);
         assert.equal(events.length, 0);
         const [owner] = connections;
-        const notify = (type: string) => {
+        const terminal = (completed: unknown) => {
           owner.send(
             JSON.stringify({
-              method: "thread/status/changed",
-              params: { status: { type }, threadId: "watched" }
+              method: "turn/completed",
+              params: { threadId: "watched", turn: completed }
             })
           );
         };
-        notify("idle");
+        terminal({
+          id: "loaded-result",
+          items: [
+            {
+              phase: "final_answer",
+              text: "Synthetic loaded result",
+              type: "agentMessage"
+            }
+          ],
+          status: "completed"
+        });
+        turn = {
+          error: { message: "Synthetic failure" },
+          id: "fresh-failure",
+          items: [
+            {
+              phase: "commentary",
+              text: "Synthetic progress",
+              type: "agentMessage"
+            }
+          ],
+          status: "failed"
+        };
+        terminal(turn);
+        terminal(turn);
+        await t.waitFor(() => {
+          assert.equal(events.length, includePreviousNotLoaded ? 2 : 1);
+        });
+        assert.equal(events.at(-1)?.event, "turnError");
+        assert.equal(events.at(-1)?.previous, "notLoaded");
+        assert.equal(events.at(-1)?.finalMessage, null);
+        assert.equal(events.at(-1)?.threadName, null);
+        assert.deepEqual(events.at(-1)?.error, {
+          message: "Synthetic failure"
+        });
+        if (includePreviousNotLoaded) {
+          assert.equal(events[0].event, "turnCompleted");
+          assert.equal(events[0].previous, "notLoaded");
+          assert.equal(events[0].finalMessage, "Synthetic loaded result");
+        }
+        name = "Synthetic renamed session";
+        turn = {
+          error: { message: "Synthetic distinct failure" },
+          id: "distinct-failure",
+          items: [],
+          status: "failed"
+        };
+        terminal(turn);
+        owner.send(
+          JSON.stringify({
+            method: "thread/status/changed",
+            params: { status: { type: "systemError" }, threadId: "watched" }
+          })
+        );
+        await t.waitFor(() => {
+          assert.equal(events.length, includePreviousNotLoaded ? 4 : 3);
+        });
+        assert.equal(events.at(-2)?.turnId, "distinct-failure");
+        assert.equal(events.at(-2)?.finalMessage, null);
+        assert.equal(events.at(-2)?.threadName, name);
+        assert.equal(events.at(-1)?.status, "systemError");
+        assert.equal(events.at(-1)?.previous, "notLoaded");
+        assert.equal(events.at(-1)?.threadName, name);
+        owner.send(
+          JSON.stringify({
+            method: "thread/status/changed",
+            params: { status: { type: "notLoaded" }, threadId: "watched" }
+          })
+        );
+        owner.send(
+          JSON.stringify({
+            method: "thread/status/changed",
+            params: { status: { type: "idle" }, threadId: "watched" }
+          })
+        );
         await t.waitFor(() => {
           assert.equal(
             requests.filter(({ method }) => method === "thread/turns/list")
@@ -3757,60 +3730,149 @@ const monitorTests = () => {
           );
         });
         await delay(30);
-        assert.equal(events.length, 0);
-        notify("notLoaded");
-        notify("active");
-        turn = {
-          id: "completed",
-          items: [
-            {
-              phase: "final_answer",
-              text: "Synthetic completed answer",
-              type: "agentMessage"
-            }
-          ],
-          status: "completed"
-        };
-        owner.send(
-          JSON.stringify({
-            method: "turn/completed",
-            params: { threadId: "watched", turn }
-          })
+        assert.equal(
+          events.filter(({ turnId }) => turnId === "fresh-failure").length,
+          1
         );
-        notify("idle");
-        await t.waitFor(() => {
-          assert.equal(events.length, 2);
-        });
-        assert.deepEqual(
-          events.map(({ event, previous, status, threadName }) => ({
-            event,
-            previous,
-            status,
-            threadName
-          })),
-          [
-            {
-              event: "turnCompleted",
-              previous: "active",
-              status: "idle",
-              threadName: "Synthetic session"
-            },
-            {
-              event: "threadStatus",
-              previous: "active",
-              status: "idle",
-              threadName: "Synthetic session"
-            }
-          ]
-        );
-        assert.equal(events[0].turnId, "completed");
-        assert.equal(events[0].finalMessage, "Synthetic completed answer");
+        assert.equal(events.length, includePreviousNotLoaded ? 5 : 3);
         child.kill("SIGTERM");
         assert.deepEqual(await exited, [0, null]);
         await t.waitFor(() => {
           assert.equal(connections.size, 0);
         });
-      });
+      }
+    );
+  }
+
+  for (const selection of ["*", "watched"]) {
+    for (const explicitStatuses of [false, true]) {
+      void test(
+        `monitor hides unloaded activity but preserves a real completion: ${selection}/${explicitStatuses}`,
+        { timeout: 10_000 },
+        async (t) => {
+          let turn: FixtureTurn = {
+            completedAt: 0,
+            id: "historical",
+            status: "failed"
+          };
+          const startupFixture = await socketFixture(
+            t,
+            ({ message, reply }) => {
+              reply(
+                message.method === "thread/read"
+                  ? {
+                      thread: {
+                        name: "Synthetic session",
+                        status: { type: "notLoaded" }
+                      }
+                    }
+                  : {
+                      data:
+                        message.method === "thread/loaded/list"
+                          ? ["watched"]
+                          : [turn]
+                    }
+              );
+            }
+          );
+          const { connections, requests } = startupFixture;
+          const { child, events, exited } = await monitorAtStartup(
+            t,
+            startupFixture,
+            [
+              "--thread",
+              selection,
+              ...(explicitStatuses
+                ? [
+                    "--status",
+                    "idle",
+                    "--status",
+                    "failed",
+                    "--status",
+                    "systemError"
+                  ]
+                : [])
+            ],
+            selection === "*" && !explicitStatuses
+          );
+          await t.waitFor(() => {
+            assert.ok(requests.some(({ method }) => method === "thread/read"));
+          });
+          await delay(30);
+          assert.equal(events.length, 0);
+          const [owner] = connections;
+          const notify = (type: string) => {
+            owner.send(
+              JSON.stringify({
+                method: "thread/status/changed",
+                params: { status: { type }, threadId: "watched" }
+              })
+            );
+          };
+          notify("idle");
+          await t.waitFor(() => {
+            assert.equal(
+              requests.filter(({ method }) => method === "thread/turns/list")
+                .length,
+              2
+            );
+          });
+          await delay(30);
+          assert.equal(events.length, 0);
+          notify("notLoaded");
+          notify("active");
+          turn = {
+            id: "completed",
+            items: [
+              {
+                phase: "final_answer",
+                text: "Synthetic completed answer",
+                type: "agentMessage"
+              }
+            ],
+            status: "completed"
+          };
+          owner.send(
+            JSON.stringify({
+              method: "turn/completed",
+              params: { threadId: "watched", turn }
+            })
+          );
+          notify("idle");
+          await t.waitFor(() => {
+            assert.equal(events.length, 2);
+          });
+          assert.deepEqual(
+            events.map(({ event, previous, status, threadName }) => ({
+              event,
+              previous,
+              status,
+              threadName
+            })),
+            [
+              {
+                event: "turnCompleted",
+                previous: "active",
+                status: "idle",
+                threadName: "Synthetic session"
+              },
+              {
+                event: "threadStatus",
+                previous: "active",
+                status: "idle",
+                threadName: "Synthetic session"
+              }
+            ]
+          );
+          assert.equal(events[0].turnId, "completed");
+          assert.equal(events[0].finalMessage, "Synthetic completed answer");
+          child.kill("SIGTERM");
+          assert.deepEqual(await exited, [0, null]);
+          await t.waitFor(() => {
+            assert.equal(connections.size, 0);
+          });
+        }
+      );
     }
   }
 
