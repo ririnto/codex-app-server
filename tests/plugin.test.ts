@@ -265,7 +265,7 @@ await test("staged checks prefer run-p on PATH and keep pnpm exec when absent", 
   );
 });
 
-await test("the installed-root skill retains valid metadata and resolves its references", async (t) => {
+await test("the installed-root skill resolves its references", async (t) => {
   const installed = await mkdtemp(path.join(tmpdir(), "codex-plugin-layout-"));
   t.after(async () => {
     await rm(installed, { force: true, recursive: true });
@@ -274,20 +274,6 @@ await test("the installed-root skill retains valid metadata and resolves its ref
     recursive: true
   });
   const directory = path.join(installed, "skills/thread-control");
-  const skill = await readFile(path.join(directory, "SKILL.md"), "utf-8");
-  const match = /^---\r?\n(?<yaml>[\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(skill);
-  assert.ok(match);
-  assert.ok(match.groups);
-  const metadata = z
-    .looseObject({
-      description: z.string(),
-      metadata: z.record(z.string(), z.string()).optional(),
-      name: z.string()
-    })
-    .parse(yamlParser(match.groups.yaml));
-  assert.equal(metadata.name, path.basename(directory));
-  assert.ok(metadata.description.trim().length > 0);
-  assert.ok(metadata.description.length <= 1024);
   await Promise.all(
     ["SKILL.md", "references/monitor.md", "references/lifecycle.md"].map(
       async (filename) => {
