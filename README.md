@@ -210,9 +210,6 @@ stateDiagram-v2
     Refused --> [*]
 ```
 
-The generated queue property checks that each message in a successful batch starts once and in insertion order after the thread becomes idle.
-It exercises the real MCP server with a disposable socket.
-
 A caller who requests a completion wait follows this separate lifecycle.
 The plugin subscribes before sending the start request, so completion can arrive before the acknowledgment.
 
@@ -231,9 +228,6 @@ stateDiagram-v2
     ConnectionClosed --> [*]
     Failed --> [*]
 ```
-
-The generated completion property varies the acknowledgment position among notifications.
-It checks that another turn cannot complete the caller's wait and that the matching answer survives early delivery.
 
 ## Installed-Version Catalog
 
@@ -279,10 +273,7 @@ A schema-only change within the same CLI version is detected at the next discove
 Native calls also recheck the CLI version, refresh changed registrations, and validate their full ClientRequest envelope before opening a socket.
 A version change encountered during a call updates validation and emits the tool-list notification before dispatch.
 
-The installed Codex 0.162.1 schema contains 105 ClientRequest methods.
-It produces 119 tools: 105 native methods, 13 curated adapters, and `codex_methods`.
-Four native methods are refusal-only tools.
-Schema parameters and descriptions increase the full catalog size as Codex adds methods.
+The native tool count and schema size depend on the installed Codex version.
 Use the host's native deferred tool loading and tool search to load individual schemas on demand.
 Claude Code's `ToolSearch` defers MCP definitions by default on supported configurations.
 Codex hosts manage native tool discovery and long output storage themselves.
@@ -307,7 +298,7 @@ Invalid parameters and unavailable native validation return errors without conne
 
 A failed generation or catalog derivation reports its reason on stderr and preserves the last successful native registrations.
 Discovery returns that refresh error instead of advertising unregistered tools.
-Without a successful catalog, the 13 curated adapters and discovery tool remain available.
+Without a successful catalog, the curated adapters and discovery tool remain available.
 Native calls still require current schema validation, even after a failed refresh.
 The generator has a 30-second deadline and writes no persistent schema cache.
 Missing parameter definitions and duplicate names cause an explicit catalog error.
@@ -449,7 +440,7 @@ The plugin adds no dedicated cleanup tools.
 - `lib/catalog.ts` converts, filters, and exposes installed-version method schemas.
 - `lib/schema.ts` owns schema generation, version and hash caching, parameter schemas, and native ClientRequest validation.
 - `lib/policy.ts` owns refusal, native CLI, and usage policies.
-- `AGENTS.md` records catalog and policy maintenance requirements.
+- `AGENTS.md` contains contributor guidance.
 - `tests/` verifies the stdio server against a disposable Unix-socket fixture.
 - `.claude-plugin/plugin.json` declares Claude Code identity, MCP configuration, and skills.
 - `.claude-plugin/marketplace.json` declares the Claude Code catalog for installing this repository as its own marketplace.
