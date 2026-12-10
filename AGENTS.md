@@ -46,12 +46,14 @@ Run `pnpm check` for mixed changes or use named `check:*` commands when unchange
 Run `claude plugin validate .` and `claude plugin validate .claude-plugin/plugin.json` after packaged-content changes.
 Exercise native behavior with the existing disposable socket fixtures, without mutating a live daemon.
 Check cleanup for every changed lifecycle boundary, including partial startup, repeated shutdown, and cancellation.
+Make startup, shutdown, cancellation, and retry operations idempotent after partial setup, so repeated cleanup converges without orphaning owned resources.
 
 ### Report performance
 
 Lead with faster, slower, no measurable difference, or inconclusive.
 Verify timed work and output correctness, count failures, and report units, run count, range, and the limiter.
 Alternate at least five runs per side for comparisons and report each median and range under production-equivalent settings.
+Check results against physical and work limits.
 Measure the user-visible path and express micro measurements as its share.
 Label a one-run ballpark and call the result inconclusive when a side is untuned or correctness, timed work, or the limiter is unknown.
 
