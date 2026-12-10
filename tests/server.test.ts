@@ -2564,24 +2564,25 @@ const mcpTests = () => {
   });
 
   void test("refreshes native tools and notifications on version and same-version schema changes", async (t) => {
-    const { client, requests, schemaFile, versionFile } = await fixture(
-      t,
-      ({ reply }) => {
-        reply({ ok: true });
-      },
-      {
-        catalog: {
-          ...CATALOG,
-          definitions: {
-            ...CATALOG.definitions,
-            Unrelated: {
-              description: "unrelated".repeat(10_000),
-              type: "string"
+    const { client, generatedFile, requests, schemaFile, versionFile } =
+      await fixture(
+        t,
+        ({ reply }) => {
+          reply({ ok: true });
+        },
+        {
+          catalog: {
+            ...CATALOG,
+            definitions: {
+              ...CATALOG.definitions,
+              Unrelated: {
+                description: "unrelated".repeat(10_000),
+                type: "string"
+              }
             }
           }
         }
-      }
-    );
+      );
     let changes = 0;
     client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
       changes += 1;
@@ -2645,6 +2646,7 @@ const mcpTests = () => {
     await t.waitFor(() => {
       assert.equal(changes, 1);
     });
+    const discoveryGenerations = await readFile(generatedFile, "utf-8");
     const updated = await call(client, "codex_config_write", {
       mode: "future"
     });
@@ -2665,8 +2667,10 @@ const mcpTests = () => {
     );
     assert.equal(futureCommand.error, false);
     assert.equal(requests.at(-1)?.method, "command/exec/newNative");
+    assert.equal(await readFile(generatedFile, "utf-8"), discoveryGenerations);
     await client.listTools();
     assert.equal(changes, 1);
+    const beforeVersionChange = await readFile(generatedFile, "utf-8");
     await writeFile(versionFile, "fixture-cli 2");
     const versionChanged = await call(client, "codex_config_write", {
       mode: "future"
@@ -2675,6 +2679,10 @@ const mcpTests = () => {
     await t.waitFor(() => {
       assert.equal(changes, 2);
     });
+    assert.equal(
+      await readFile(generatedFile, "utf-8"),
+      `${beforeVersionChange}generated\n`
+    );
     schemas.ClientRequest.oneOf = schemas.ClientRequest.oneOf.filter(
       (entry) => entry.properties.method.enum[0] !== "future/new"
     );
@@ -2685,26 +2693,64 @@ const mcpTests = () => {
     assert.equal(refused.error, true);
   });
 
-  void test("refuses native calls offline when current schema validation is unavailable", async (t) => {
+  void test("refuses policy-blocked calls before parameter validation or daemon access even without the CLI", async (t) => {
+    const blockedMethods = [
+      "thread/archive",
+      "thread/unarchive",
+      "thread/delete"
+    ];
     const { client, requests, versionFile } = await fixture(
       t,
       ({ reply }) => {
         reply({});
       },
-      { catalog: CATALOG }
+      {
+        catalog: {
+          oneOf: [
+            CATALOG.oneOf[0],
+            ...blockedMethods.map((method) => ({
+              properties: {
+                method: { enum: [method] },
+                params: {
+                  properties: { threadId: { type: "string" } },
+                  required: ["threadId"],
+                  type: "object"
+                }
+              },
+              required: ["method", "params"],
+              type: "object"
+            })),
+            ...direction("account/rateLimitResetCredit/consume").oneOf
+          ]
+        }
+      }
     );
+    const cases = [
+      ...blockedMethods.map(
+        (method) => [method, /native codex archive/u] as const
+      ),
+      [
+        "account/rateLimitResetCredit/consume",
+        /separate direct human instruction/u
+      ]
+    ] as const;
+    const checkRefusals = async () =>
+      await Promise.all(
+        cases.map(async ([method, reason]) => {
+          const result = await call(
+            client,
+            `codex_${method.replaceAll("/", "_")}`,
+            { threadId: 42 }
+          );
+          assert.equal(result.error, true, method);
+          assert.match(result.text, reason, method);
+        })
+      );
+    await checkRefusals();
     await rm(versionFile);
-    const result = await call(client, "codex_thread_read", {
-      threadId: "fixture"
-    });
-    assert.equal(result.error, true);
-    assert.equal(requests.length, 0);
-    const refused = await call(
-      client,
-      "codex_account_rateLimitResetCredit_consume"
-    );
-    assert.equal(refused.error, true);
-    assert.match(refused.text, /separate direct human instruction/u);
+    await checkRefusals();
+    const nativeRead = await call(client, "codex_fs_readFile", { path: "/x" });
+    assert.equal(nativeRead.error, true);
     assert.equal(requests.length, 0);
   });
 
