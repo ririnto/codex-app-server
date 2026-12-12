@@ -5904,7 +5904,13 @@ const monitorTests = () => {
       }
     };
     notify("active");
-    await delay(50);
+    await t.waitFor(() => {
+      assert.ok(
+        events.some(
+          (event) => event.event === "threadStatus" && event.status === "active"
+        )
+      );
+    });
     assert.equal(statusReads(), 2);
     assert.deepEqual(
       events.filter((event) => event.event === "threadStatus"),

@@ -1,6 +1,6 @@
 ---
 description: >-
-  Stdio MCP access to the running Codex app-server for Claude Code and Codex.
+  Stdio MCP access to the running Codex app-server for Claude Code.
 metadata:
   reference:
     Codex app-server:
@@ -17,12 +17,8 @@ metadata:
       url: https://github.com/modelcontextprotocol/typescript-sdk/tree/v1.x
     Node.js system certificates:
       url: https://nodejs.org/docs/latest-v24.x/api/cli.html#node_use_system_ca1
-    Codex plugin MCP loading:
-      url: https://raw.githubusercontent.com/openai/codex/main/codex-rs/codex-mcp/src/plugin_config.rs
     Claude Code plugin MCP:
       url: https://code.claude.com/docs/en/mcp.md
-    Codex MCP tool discovery:
-      url: https://developers.openai.com/codex/mcp/
     Claude Code Monitor:
       url: https://code.claude.com/docs/en/tools-reference.md#monitor-tool
     Codex native status broadcasts:
@@ -43,23 +39,12 @@ claude plugin marketplace add ririnto/sinon
 claude plugin install codex-app-server@sinon
 ```
 
-In Codex, install `codex-app-server` from the Sinon repository marketplace and trust its MCP server:
-
-```sh
-codex plugin marketplace add ririnto/sinon
-codex plugin add codex-app-server@sinon
-```
-
-This repository is also its own marketplace, so either host can install the plugin directly from it:
+Alternatively, use this repository's Claude Code marketplace.
+Claude Code fetches the plugin from GitHub even when you add the marketplace from a local checkout:
 
 ```sh
 claude plugin marketplace add ririnto/codex-app-server
 claude plugin install codex-app-server@codex-app-server
-```
-
-```sh
-codex plugin marketplace add ririnto/codex-app-server
-codex plugin add codex-app-server@codex-app-server
 ```
 
 The plugin name stays `codex-app-server` in both marketplaces, and only the marketplace suffix separates the two install names.
@@ -94,16 +79,7 @@ Claude Code expands `CLAUDE_PLUGIN_ROOT` to the installed plugin root and launch
 NODE_USE_SYSTEM_CA=1 /bin/sh "${CLAUDE_PLUGIN_ROOT}/skills/thread-control/scripts/run-installed.sh" "${CLAUDE_PLUGIN_ROOT}" codex-app-server
 ```
 
-Codex resolves `cwd: "./"` relative to the installed plugin root and launches this command there:
-
-```sh
-NODE_USE_SYSTEM_CA=1 /bin/sh ./skills/thread-control/scripts/run-installed.sh . codex-app-server
-```
-
-Codex's native manifest loader does not expand Claude path placeholders in MCP arguments.
-`codex_mcp_tool` roots its ephemeral thread at the server's working directory, which is the installed package for Codex.
-Claude Code uses the working directory supplied by its host.
-
+`codex_mcp_tool` starts its ephemeral thread in the working directory Claude Code supplies to the server.
 The launcher runs `codex-app-server` from `PATH` when available.
 Otherwise, an outer npm command supplies Husky while an inner npm command packs the local package.
 The local package's `prepare` lifecycle builds the JavaScript runtime in `dist/` before the inner command installs its execution-cache packages.
@@ -276,7 +252,6 @@ A version change encountered during a call updates validation and emits the tool
 The native tool count and schema size depend on the installed Codex version.
 Use the host's native deferred tool loading and tool search to load individual schemas on demand.
 Claude Code's `ToolSearch` defers MCP definitions by default on supported configurations.
-Codex hosts manage native tool discovery and long output storage themselves.
 The plugin adds no tool-count caps, custom catalog paging, output truncation, or host configuration changes.
 
 ### Safety And Failure Behavior
@@ -317,7 +292,7 @@ Use `codex app-server generate-json-schema` or `codex app-server generate-ts` fo
 
 ## Thread Status Monitor
 
-Start an explicit watch with the packaged `codex-thread-monitor` executable through the host's native Monitor tool or managed background-command facility.
+Start an explicit watch with the packaged `codex-thread-monitor` executable through the Claude Code Monitor tool.
 This plugin registers no automatic monitors, so session startup and skill invocation do not start a watch.
 Use the same local npm package execution as the MCP server, without an external watch script.
 
@@ -420,9 +395,6 @@ The layout and frontmatter follow the [Agent Skills specification](https://agent
 Thread cleanup uses native `codex archive`, `codex unarchive`, and `codex delete` with `--remote unix://`.
 The plugin adds no dedicated cleanup tools.
 
-- `.codex-plugin/plugin.json` declares Codex identity, the MCP configuration path, and `skills/`.
-- `.agents/plugins/marketplace.json` declares the Codex catalog for installing this repository as its own marketplace.
-- `mcp.json` and `.mcp.json` register the Codex and Claude Code stdio server.
 - `package.json` declares the executable and its MCP SDK, WebSocket, and schema dependencies.
 - `server.ts` creates the MCP server, retains shared instructions, registers the feature modules, and starts stdio transport.
 - `lib/connection.ts` owns control-socket transport, JSON-RPC requests, and connection cleanup.
@@ -442,7 +414,8 @@ The plugin adds no dedicated cleanup tools.
 - `lib/policy.ts` owns refusal, native CLI, and usage policies.
 - `AGENTS.md` contains contributor guidance.
 - `tests/` verifies the stdio server against a disposable Unix-socket fixture.
-- `.claude-plugin/plugin.json` declares Claude Code identity, MCP configuration, and skills.
+- `.claude-plugin/plugin.json` declares the Claude Code plugin, its skills, and its MCP configuration path.
+- `.mcp.json` registers the stdio MCP server for Claude Code.
 - `.claude-plugin/marketplace.json` declares the Claude Code catalog for installing this repository as its own marketplace.
 - `release/` contains the npm runtime build and repository release-version and issue-form validation.
 - `rules/` contains custom Markdown and workflow validation rules.
@@ -484,7 +457,6 @@ The `npm-run-all2` package provides the existing `run-p` and `run-s` script comm
 
 Keep runtime dependencies npm-compatible and development dependencies in the pnpm catalog.
 The npm package retains its compatible package version because `npm pack` requires a name and version.
-Both host manifests and both marketplace catalogs declare the plugin's calendar release version.
 The Markdown gate's TOML parser override selects a patched release.
 See [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for repository contracts.
 
@@ -493,11 +465,10 @@ See [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SE
 Use `yyyy.MM.dd-seq` for the plugin release version, for example `2026.11.27-1`.
 Pad the year, month, and day to four, two, and two digits, respectively.
 Use `1` for the first release of a day and increment the unpadded sequence for each subsequent release that day.
-Keep the same version in `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, `.claude-plugin/marketplace.json`, and `.agents/plugins/marketplace.json`.
 The npm package version serves executable packaging rather than the host release identifier.
 
-1. Update both host manifests and both marketplace catalogs with the same release version.
-2. Run the relevant checks and both native plugin validators.
+1. Set the same version in `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`.
+2. Run the relevant checks and both `claude plugin validate` commands in [Development](#development).
 3. Inspect the complete diff, confirm version parity, and publish the authorized working branch.
 4. Obtain independent review and merge the ordinary pull request into `main`.
 5. Verify the named upstream `main` branch before updating installed consumers.
@@ -511,18 +482,6 @@ claude plugin uninstall codex-app-server@sinon
 claude plugin install codex-app-server@sinon
 ```
 
-Start a new host session after reinstalling, or use the host's reload command yourself.
-For Codex, refresh the Sinon marketplace and reinstall the same qualified plugin name.
-
-```sh
-codex plugin marketplace upgrade sinon
-codex plugin remove codex-app-server@sinon
-codex plugin add codex-app-server@sinon
-codex plugin list --marketplace sinon --json
-```
-
-Start a new session and trust the MCP server before checking its loaded version and tools.
-
 The self-marketplace follows the same `main` branch under the `codex-app-server@codex-app-server` install name.
 For Claude Code, update the self-marketplace and reinstall the same qualified plugin name.
 
@@ -532,11 +491,4 @@ claude plugin uninstall codex-app-server@codex-app-server
 claude plugin install codex-app-server@codex-app-server
 ```
 
-For Codex, upgrade the self-marketplace and reinstall the same qualified plugin name.
-
-```sh
-codex plugin marketplace upgrade codex-app-server
-codex plugin remove codex-app-server@codex-app-server
-codex plugin add codex-app-server@codex-app-server
-codex plugin list --marketplace codex-app-server --json
-```
+Start a new Claude Code session or reload plugins after reinstalling.

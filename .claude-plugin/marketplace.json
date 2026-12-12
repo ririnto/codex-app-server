@@ -17,8 +17,11 @@
       "license": "MIT",
       "name": "codex-app-server",
       "repository": "https://github.com/ririnto/codex-app-server",
-      "source": "./",
-      "version": "2026.12.01-1"
+      "source": {
+        "source": "github",
+        "repo": "ririnto/codex-app-server"
+      },
+      "version": "2026.12.12-1"
     }
   ]
 }

@@ -728,7 +728,7 @@ await test("repository issue forms validate cleanly", () => {
 await test("plugin version validation accepts matching calendar date releases", () => {
   for (const version of ["2026.11.27-1", "2026.11.27-12"]) {
     assert.doesNotThrow(() => {
-      validatePluginVersions({ Claude: version, Codex: version });
+      validatePluginVersions({ manifest: version, marketplace: version });
     }, version);
   }
 });
@@ -743,19 +743,21 @@ await test("plugin version validation rejects invalid format, date, sequence, an
   ]) {
     assert.throws(
       () => {
-        validatePluginVersions({ Claude: version, Codex: version });
+        validatePluginVersions({ manifest: version, marketplace: version });
       },
       /format/u,
       version
     );
   }
   assert.throws(() => {
-    validatePluginVersions({ Claude: "2026.02.30-1", Codex: "2026.02.30-1" });
+    validatePluginVersions({
+      manifest: "2026.02.30-1",
+      marketplace: "2026.02.30-1"
+    });
   }, /valid date/u);
   assert.throws(() => {
     validatePluginVersions({
-      Claude: "2026.11.27-1",
-      Codex: "2026.11.27-1",
+      manifest: "2026.11.27-1",
       marketplace: "2026.11.27-2"
     });
   }, /must match/u);

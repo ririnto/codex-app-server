@@ -9,7 +9,7 @@ These instructions govern contributors and are not injected into consumer sessio
 
 Keep root runtime entry points, supporting code in `lib/`, release gates in `release/`, lint tooling in `rules/`, disposable fixtures in `tests/`, and GitHub automation in `.github/`.
 Keep native monitor registration in `monitor.ts` and `lib/monitor.ts`.
-Keep consumer workflows in `skills/` and declare that directory in both host manifests.
+Keep consumer workflows in `skills/` and declare that directory in the Claude Code plugin manifest.
 Keep executable skill helpers in the owning skill's `scripts/` directory instead of adding top-level `scripts/`, `tools/`, or `bin/` directories.
 Move consumers and remove superseded paths together.
 Resolve packaged resources relative to the executing module.
@@ -88,6 +88,6 @@ Retain connection ownership through native command, watch, and queue lifecycles.
 Propagate cancellation and retire owned sockets, listeners, and identifiers when operations or MCP transport end.
 Keep active-turn inspection and expected turn IDs in the curated steering tools.
 Keep watches on the native Claude Code Monitor contract, without ad-hoc watchers or thread resume.
-Keep explicit watch setup, re-arm, and stop guidance in `skills/thread-control/`, registered in both host manifests.
+Keep explicit watch setup, re-arm, and stop guidance in `skills/thread-control/`.
 Keep the thread-control skill and its conditional monitor setup self-contained in `skills/thread-control/`.
 Preserve valid Agent Skills frontmatter and manifest registration.
