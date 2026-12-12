@@ -460,18 +460,25 @@ claude plugin validate .
 claude plugin validate .claude-plugin/plugin.json
 ```
 
-The aggregate gate runs the disposable-socket runtime suite, release-version checks, issue-form validation, validation fixtures, the Markdown profile, the script suffix check, and Ultracite.
+[`pnpm check`](package.json) runs the disposable-socket runtime suite, validation fixtures, and Ultracite.
+It checks release versions, issue forms, workflow action defaults, Markdown, TypeScript types, and script suffixes.
 The Git hooks run `pnpm pre-commit` and `pnpm pre-push` directly.
-Use `node --test tests/server.test.ts` for runtime changes and named `check:*` commands for bounded changes.
+Use named `check:*` commands for bounded changes only when [evidence for unchanged checks is still valid](CONTRIBUTING.md#verification).
+Use `node --test tests/server.test.ts` for runtime changes.
 Runtime tests pack the real npm executable and launch it from a disposable directory with an isolated npm cache.
 The fixtures exercise transport, catalogs, queues, monitors, cancellation, and shutdown without mutating a live daemon.
 Public CI runs the aggregate gate on Linux and the runtime suite on macOS.
 Local passing checks remain required when hosted execution is unavailable.
 
-Oxfmt excludes `**/*.md` files.
-Markdownlint checks Markdown prose and local links.
-Run `pnpm check:typescript-scripts` to check script suffixes.
-Record a host-required `.cjs` or `.mjs` path and its reason in `rules/typescript-script-allowlist.json`.
+The [staged checks](.husky/check-staged.ts) include `pnpm check:ultracite` for both Markdown and TypeScript.
+
+- `pnpm check:markdownlint-cli2` checks Markdown prose and local links.
+  Oxfmt excludes `**/*.md` files.
+- `pnpm check:types` type-checks the project, including code that uses the registry declarations in `lib/types.d.ts` and the native schemas in `lib/native-schema.ts`.
+  Staging either file also selects `pnpm check:test`.
+- `pnpm check:typescript-scripts` checks `.cjs` and `.mjs` paths, not TypeScript types.
+  Record a host-required `.cjs` or `.mjs` path and its reason in `rules/typescript-script-allowlist.json`.
+
 Keep the `trailingComma: "none"` option in `oxfmt.config.ts`.
 The `npm-run-all2` package provides the existing `run-p` and `run-s` script commands.
 

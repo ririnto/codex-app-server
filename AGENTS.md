@@ -77,7 +77,8 @@ Label a one-run ballpark and call the result inconclusive when a side is untuned
 
 ## Review native policy and lifecycle
 
-Keep method policy in `lib/policy.ts` and review annotations before classifying an unfamiliar method as read-only.
+Keep method policy in `lib/policy.ts`, including refusals, native CLI routing, and usage rules.
+Review `READ_ONLY_METHODS` and the annotations in `lib/catalog.ts` before classifying an unfamiliar method as read-only.
 Generate protocol schemas from the installed CLI rather than committing a snapshot.
 Keep concurrent discovery and validation generation shared, and use native host tool search instead of building another dispatch or paging layer.
 Share concurrent generation and successful schema caches between discovery and native validation.
