@@ -32,8 +32,8 @@ Source and fixture checks do not establish live host acceptance.
 
 ## Commits And Pull Requests
 
-Define the task scope before a new worktree or implementation branch.
-Keep primary checkouts on `main` and perform changes in a separate worktree.
+Define the task scope before creating a task branch.
+Make changes on that branch in the existing checkout or a separate worktree.
 Use repository-relative paths and portable examples.
 Keep credentials, private environment details, and external work-item identifiers out of committed content.
 Write a descriptive commit title, a blank line, and a body explaining the reason, changes, verification, and limitations.
