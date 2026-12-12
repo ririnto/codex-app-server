@@ -35,7 +35,7 @@ const { server } = new McpServer(
       "Do not use these tools to poll for status or replace native Codex delegation.",
       "Read a thread with codex_threads and codex_tail before steering it.",
       "codex_send queues active threads; codex_steer queues by default and explicit steering requires verified provider support.",
-      "codex_queue reports delivery receipts.",
+      "Use codex_queue_summary for a read-only overview and codex_queue for detailed receipts or authorized cancellation.",
       "Keep one writer per thread.",
       "Do not start a turn when its last turn is in progress or another host holds the thread.",
       "An active-writer error means another host holds the thread.",

@@ -2,17 +2,33 @@ import { randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
-import { openClient, withClient } from "#lib/connection";
+import { NativeResponseError, openClient, withClient } from "#lib/connection";
 import { nativeNotification, threadRead } from "#lib/native-schema";
 import { startTurn } from "#lib/turn";
 
 interface QueueRecord {
   id: string;
-  status: string;
+  status:
+    | "queued"
+    | "delivering"
+    | "started"
+    | "completed"
+    | "failed"
+    | "interrupted"
+    | "refused";
   reason: string;
   text?: string;
   turnId?: string;
   error?: unknown;
+  queuedAt: number;
+  summaryReason?:
+    | "cancelled"
+    | "connectionClosed"
+    | "deadlineExpired"
+    | "deliveryStopped"
+    | "notSent"
+    | "startRejected"
+    | "deliveryUnconfirmed";
 }
 
 interface Queue {
@@ -48,12 +64,17 @@ export const unsupportedInterrupt = (value: unknown) =>
 export const queuedThread = (threadId: string) =>
   queues.get(threadId)?.closed === false;
 
-const stop = (queue: Queue, reason: string) => {
+const stop = (
+  queue: Queue,
+  reason: string,
+  summaryReason: NonNullable<QueueRecord["summaryReason"]> = "notSent"
+) => {
   queue.closed = true;
   clearTimeout(queue.timer);
   for (const record of queue.records) {
     if (record.status === "queued") {
       record.reason = reason;
+      record.summaryReason = summaryReason;
       record.status = "refused";
       delete record.text;
     }
@@ -65,7 +86,14 @@ const stop = (queue: Queue, reason: string) => {
 };
 
 const snapshot = (queue: Queue) => ({
-  messages: queue.records.map(({ text: _text, ...record }) => record),
+  messages: queue.records.map(
+    ({
+      text: _text,
+      queuedAt: _queuedAt,
+      summaryReason: _summaryReason,
+      ...record
+    }) => record
+  ),
   threadId: queue.threadId
 });
 
@@ -112,8 +140,9 @@ const prepareDelivery = async (queue: Queue, signal?: AbortSignal) => {
     if (
       entry.status === "started" &&
       turn &&
-      typeof turn.status === "string" &&
-      turn.status !== "inProgress"
+      (turn.status === "completed" ||
+        turn.status === "failed" ||
+        turn.status === "interrupted")
     ) {
       entry.status = turn.status;
       if (turn.error) {
@@ -131,6 +160,9 @@ const pendingWake = (queue: Queue | undefined, signal?: AbortSignal) =>
   queue.wake.signal?.aborted !== true
     ? { signal: signal?.aborted === true ? queue.wake.signal : signal }
     : null;
+
+const deliveryError = (error: unknown) =>
+  error instanceof Error ? error.message : "Queue delivery failed";
 
 const aborted = (signal: AbortSignal | undefined) => signal?.aborted === true;
 
@@ -168,12 +200,18 @@ const deliver = async (queue: Queue, signal?: AbortSignal) => {
         record.turnId = result.turnId;
         delete record.text;
       } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "Queue delivery failed";
-        record.reason = `${message}; delivery may be unconfirmed and will not be retried`;
+        record.reason = `${deliveryError(error)}; delivery may be unconfirmed and will not be retried`;
         record.status = "refused";
+        record.summaryReason =
+          error instanceof NativeResponseError
+            ? "startRejected"
+            : "deliveryUnconfirmed";
         delete record.text;
-        stop(queue, "Delivery stopped after an error; no retry was attempted");
+        stop(
+          queue,
+          "Delivery stopped after an error; no retry was attempted",
+          "deliveryStopped"
+        );
       }
     } catch (error) {
       if (aborted(signal)) {
@@ -181,10 +219,7 @@ const deliver = async (queue: Queue, signal?: AbortSignal) => {
           queue.wake = wake;
         }
       } else {
-        stop(
-          queue,
-          error instanceof Error ? error.message : "Queue delivery failed"
-        );
+        stop(queue, deliveryError(error));
       }
     } finally {
       queue.draining = false;
@@ -232,7 +267,7 @@ export const enqueueMessage = async (
     queue = createdQueue;
     queues.set(threadId, createdQueue);
     createdQueue.timer = setTimeout(() => {
-      stop(createdQueue, "Queue deadline expired");
+      stop(createdQueue, "Queue deadline expired", "deadlineExpired");
     }, QUEUE_TIMEOUT_MS);
     createdQueue.ready = (async () => {
       const client = await openClient({ signal: createdQueue.stopped.signal });
@@ -246,7 +281,8 @@ export const enqueueMessage = async (
         () => {
           stop(
             createdQueue,
-            "Queue connection closed; delivery is not retried"
+            "Queue connection closed; delivery is not retried",
+            "connectionClosed"
           );
         },
         { once: true, signal: createdQueue.stopped.signal }
@@ -267,12 +303,7 @@ export const enqueueMessage = async (
               try {
                 await deliver(createdQueue);
               } catch (error) {
-                stop(
-                  createdQueue,
-                  error instanceof Error
-                    ? error.message
-                    : "Queue delivery failed"
-                );
+                stop(createdQueue, deliveryError(error));
               }
             })();
           }
@@ -302,6 +333,7 @@ export const enqueueMessage = async (
   }
   const record: QueueRecord = {
     id: randomUUID(),
+    queuedAt: performance.now(),
     reason,
     status: "queued",
     text
@@ -337,10 +369,7 @@ export const enqueueMessage = async (
     await deliver(queue, operation.signal);
   } catch (error) {
     if (operation.signal?.aborted !== true) {
-      stop(
-        queue,
-        error instanceof Error ? error.message : "Queue delivery failed"
-      );
+      stop(queue, deliveryError(error));
     }
   }
   return {
@@ -438,6 +467,68 @@ export const registerQueueTools = (
   server: import("./types.d.ts").ToolRegistry
 ) => {
   server.registerTool(
+    "codex_queue_summary",
+    {
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      description:
+        "Read local receipt counts, unfinished message IDs and queued wait times in milliseconds, and exceptions for one authorized thread. An unconfirmed start needs inspection before any resend. This never contacts the daemon or changes delivery.",
+      inputSchema: {
+        thread_id: z
+          .string()
+          .refine((value) => value.trim().length > 0)
+          .describe("Authorized thread ID whose queue should be summarized.")
+      }
+    },
+    ({ thread_id: threadId }) => {
+      const counts: Record<string, number> = {};
+      const unfinished = [];
+      const exceptions = [];
+      const now = performance.now();
+      for (const record of queues.get(threadId)?.records ?? []) {
+        const status =
+          record.summaryReason === "deliveryUnconfirmed"
+            ? "unconfirmed"
+            : record.status;
+        counts[status] = (counts[status] ?? 0) + 1;
+        if (status === "queued") {
+          unfinished.push({
+            id: record.id,
+            status,
+            waitingMs: Math.floor(now - record.queuedAt)
+          });
+        } else if (status === "delivering" || status === "started") {
+          unfinished.push({ id: record.id, status });
+        } else if (status === "unconfirmed") {
+          unfinished.push({
+            id: record.id,
+            status,
+            reason: "deliveryUnconfirmed"
+          });
+        } else if (status === "refused") {
+          exceptions.push({
+            id: record.id,
+            status,
+            reason: record.summaryReason ?? "notSent"
+          });
+        } else if (status === "failed" || status === "interrupted") {
+          exceptions.push({
+            id: record.id,
+            status,
+            reason: status === "failed" ? "turnFailed" : "turnInterrupted"
+          });
+        }
+      }
+      return {
+        content: [
+          {
+            text: JSON.stringify({ counts, unfinished, exceptions }),
+            type: "text"
+          }
+        ]
+      };
+    }
+  );
+  server.registerTool(
     "codex_queue",
     {
       description:
@@ -461,7 +552,8 @@ export const registerQueueTools = (
       if (action === "cancel" && queue) {
         stop(
           queue,
-          "Cancelled by caller; an already-started delivery is not interrupted"
+          "Cancelled by caller; an already-started delivery is not interrupted",
+          "cancelled"
         );
       }
       return {
@@ -483,6 +575,6 @@ export const registerQueueTools = (
  */
 export const closeQueues = () => {
   for (const queue of queues.values()) {
-    stop(queue, "MCP server closed");
+    stop(queue, "MCP server closed", "connectionClosed");
   }
 };

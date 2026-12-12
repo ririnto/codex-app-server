@@ -105,6 +105,7 @@ The npm fallback requires registry access unless the dependencies are already ca
 | `codex_start` | Create a thread and optionally name it or send its first turn. |
 | `codex_send` | Start an idle thread turn or queue text until active work ends. |
 | `codex_steer` | Queue text by default or explicitly steer a supported active turn with its expected turn ID. |
+| `codex_queue_summary` | Read counts, unfinished receipts, and exceptions without contacting the daemon. |
 | `codex_queue` | Inspect queue delivery receipts or cancel undelivered messages. |
 | `codex_interrupt` | Read the active turn and interrupt it by ID. |
 | `codex_fork` | Copy a thread's history into a new thread without starting a turn. |
@@ -145,7 +146,20 @@ An unsupported or ambiguous steering response returns `status: "refused"` withou
 Provider errors can arrive after steering acceptance, so inspect the thread afterward when using explicit steering.
 Native interruption returns `status: "interrupted"` on acknowledgment or `status: "refused"` with its failure reason.
 
-Inspect delivery with `codex_queue` and the thread ID.
+Call `codex_queue_summary` with the authorized `thread_id` to inspect the latest batch retained by this MCP process.
+The summary omits message text, thread and turn IDs, and raw errors.
+
+- `counts` lists only observed states, including completed turns.
+- `unfinished` lists receipt IDs in queue order with status `queued`, `delivering`, `started`, or `unconfirmed`.
+  Queued entries include `waitingMs` since enqueue.
+- `exceptions` lists refused, failed, or interrupted receipts with a reason code.
+
+An empty summary means the process has no matching receipts.
+If a start acknowledgment was lost, the summary shows `unconfirmed` even though the detailed receipt says `refused`.
+Check the thread tail before considering another send.
+A rejected start appears as `refused` with `startRejected`, while `failed` requires an observed failed turn.
+
+Use `codex_queue` with the thread ID for detailed receipts.
 Receipts distinguish queued, delivering, started, completed, failed, interrupted, and refused messages, without returning queued text.
 Use `action: "cancel"` to refuse undelivered messages and close the queue connection.
 Cancellation does not interrupt a turn already started.

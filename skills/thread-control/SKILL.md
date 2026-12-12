@@ -41,7 +41,9 @@ Release only resources owned by the completed assignment.
 4. Read `codex_tail` again to verify the intended input reached the expected thread and turn.
    A `steered` acknowledgment establishes app-server acceptance, not completion or provider success.
 5. Queue only after steering is refused and the refusal establishes that the text was not delivered.
-   Use `codex_steer` with `mode: "queue"` for an active turn, then `codex_queue` and a fresh tail to verify delivery.
+   Use `codex_steer` with `mode: "queue"` for an active turn.
+   Match the receipt ID in `codex_queue_summary` to check waiting time or exceptions.
+   Use `codex_queue` for detailed receipts and a fresh tail to verify delivery.
    An ambiguous response, socket loss, or accepted steer with a later error requires inspection before any resend.
 6. If the adapter selects an existing or known-unsupported queue even with `mode: "steer"`, inspect its returned receipt instead of adding the text again.
    A writer refusal requires the owner to release its lease, not a queue retry.
