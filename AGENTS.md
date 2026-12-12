@@ -8,7 +8,7 @@ These instructions govern contributors and are not injected into consumer sessio
 ## Maintain the repository
 
 Keep root runtime entry points, supporting code in `lib/`, release gates in `release/`, lint tooling in `rules/`, disposable fixtures in `tests/`, and GitHub automation in `.github/`.
-Keep native monitor registration in `monitor.ts` and `lib/monitor.ts`, release gates in `release/`, and disposable fixtures in `tests/`.
+Keep native monitor registration in `monitor.ts` and `lib/monitor.ts`.
 Keep consumer workflows in `skills/` and declare that directory in both host manifests.
 Keep executable skill helpers in the owning skill's `scripts/` directory instead of adding top-level `scripts/`, `tools/`, or `bin/` directories.
 Move consumers and remove superseded paths together.
@@ -17,9 +17,9 @@ Use Ultracite as the only caller of Oxlint and Oxfmt.
 Use `.yaml` unless the consuming platform needs another extension.
 
 Use the declared Node.js and pnpm versions and run `pnpm install` after dependency changes.
-Keep runtime dependencies npm-compatible and share development versions through caret ranges in the pnpm catalog.
-Use caret `^x.y.z` ranges in pnpm catalogs and never pin versions with a commit hash.
-Keep runtime dependency versions in `package.json` so packaging needs no workspace configuration.
+Share development versions through caret `^x.y.z` ranges in the pnpm catalog.
+Never pin versions with a commit hash.
+Keep npm-compatible runtime dependency versions in `package.json` so packaging needs no workspace configuration.
 Prefer maintained LTS lines, then stable releases, and reuse existing tools before adding dependencies.
 Use existing Node.js, pnpm, and lint tools before adding packages or custom implementations.
 Declare Husky as a catalog-backed development dependency, run `husky` and the package build from `prepare`, and keep real hooks under `.husky/`.
@@ -49,8 +49,7 @@ Write complete prose sentences, one sentence per source line, and separate parag
 Do not join sentences with semicolons or use em dashes.
 Use at most one sentence per table cell.
 Use ASCII diagrams and verify local Markdown links.
-Preserve technical meaning, permissions, metadata, examples, exact quotations, and licenses.
-Preserve technical meaning, permissions, code, metadata, exact quotations, licenses, and required table syntax.
+Preserve technical meaning, permissions, code, metadata, examples, exact quotations, licenses, and required table syntax.
 Cite official vendor documentation for technical claims and distinguish local rules from host contracts.
 Record redistributed or adapted material in `THIRD_PARTY_NOTICES.md`.
 When editing instructions, identify audience, loading point, canonical home, and completion evidence.
@@ -80,7 +79,7 @@ Label a one-run ballpark and call the result inconclusive when a side is untuned
 Keep method policy in `lib/policy.ts`, including refusals, native CLI routing, and usage rules.
 Review `READ_ONLY_METHODS` and the annotations in `lib/catalog.ts` before classifying an unfamiliar method as read-only.
 Generate protocol schemas from the installed CLI rather than committing a snapshot.
-Keep concurrent discovery and validation generation shared, and use native host tool search instead of building another dispatch or paging layer.
+Use native host tool search instead of building another dispatch or paging layer.
 Share concurrent generation and successful schema caches between discovery and native validation.
 Keep reviewed curated adapter enums and use `model/list` for general model discovery.
 Preserve curated adapters and their guards alongside native methods.
