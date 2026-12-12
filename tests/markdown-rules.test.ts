@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtempDisposable, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -81,11 +81,11 @@ await test("the diagram rule keeps the first UTF-16 column on CRLF lines", () =>
   );
 });
 
-await test("the repository CLI configuration loads and enforces the diagram rule", async (t) => {
-  const directory = await mkdtemp(path.join(tmpdir(), "codex-markdown-rule-"));
-  t.after(async () => {
-    await rm(directory, { force: true, recursive: true });
-  });
+await test("the repository CLI configuration loads and enforces the diagram rule", async () => {
+  await using temporary = await mkdtempDisposable(
+    path.join(tmpdir(), "codex-markdown-rule-")
+  );
+  const directory = temporary.path;
   const filename = path.join(directory, "diagram.md");
   await writeFile(filename, "# Diagram\n\n```text\n+-- child\n```\n");
   const args = [
@@ -174,11 +174,11 @@ await test("the common profile checks table delimiters and packaged skill links 
   );
 });
 
-await test("the script suffix check covers tracked and unignored paths", async (t) => {
-  const directory = await mkdtemp(path.join(tmpdir(), "codex-script-suffix-"));
-  t.after(async () => {
-    await rm(directory, { force: true, recursive: true });
-  });
+await test("the script suffix check covers tracked and unignored paths", async () => {
+  await using temporary = await mkdtempDisposable(
+    path.join(tmpdir(), "codex-script-suffix-")
+  );
+  const directory = temporary.path;
   const fixtureEnvironment = {
     cwd: directory,
     env: { PATH: process.env.PATH },

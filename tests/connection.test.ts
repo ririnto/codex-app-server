@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtempDisposable } from "node:fs/promises";
 import { createServer } from "node:http";
 import { Socket } from "node:net";
 import path from "node:path";
@@ -12,10 +12,9 @@ const verifyStalledUpgrade: (
   t: import("node:test").TestContext,
   cancel: boolean
 ) => Promise<void> = async (t, cancel) => {
-  const directory = await mkdtemp("/tmp/local-upgrade-");
+  const temporary = await mkdtempDisposable("/tmp/local-upgrade-");
   const server = createServer();
   const controller = new AbortController();
-  const previousSocket = process.env.CODEX_APP_SERVER_SOCKET;
   const sockets = new Set<Socket>();
   server.on("connection", (socket) => {
     sockets.add(socket);
@@ -32,17 +31,15 @@ const verifyStalledUpgrade: (
       socket.destroy();
     }
     await server[Symbol.asyncDispose]();
-    await rm(directory, { force: true, recursive: true });
-    if (previousSocket === undefined) {
-      delete process.env.CODEX_APP_SERVER_SOCKET;
-    } else {
-      process.env.CODEX_APP_SERVER_SOCKET = previousSocket;
-    }
+    await temporary.remove();
   });
-  const socketPath = path.join(directory, "socket");
+  const socketPath = path.join(temporary.path, "socket");
   server.listen(socketPath);
   await once(server, "listening", { signal: t.signal });
-  process.env.CODEX_APP_SERVER_SOCKET = socketPath;
+  t.mock.property(process, "env", {
+    ...process.env,
+    CODEX_APP_SERVER_SOCKET: socketPath
+  });
   const reason = new Error("Caller cancelled the connection");
   if (!cancel) {
     t.mock.timers.enable({ apis: ["setTimeout"] });

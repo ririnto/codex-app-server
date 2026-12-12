@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import {
   cp,
   mkdir,
-  mkdtemp,
+  mkdtempDisposable,
   readFile,
   realpath,
-  rm,
   writeFile
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -51,10 +50,11 @@ const probeScript =
   '#!/bin/sh\nread -r input\npwd -P\nprintf "%s\\n" "$0" "$input" "$@"\nprintf "fixture stderr\\n" >&2\nexit 23\n';
 
 const launchPaths = async (t: TestContext) => {
-  const directory = await mkdtemp(path.join(tmpdir(), "claude plugin path "));
-  t.after(async () => {
-    await rm(directory, { force: true, recursive: true });
-  });
+  const temporary = await mkdtempDisposable(
+    path.join(tmpdir(), "claude plugin path ")
+  );
+  const directory = temporary.path;
+  t.after(temporary.remove.bind(temporary));
   const installed = path.join(directory, "installed");
   const runners = path.join(directory, "runners");
   await Promise.all([mkdir(installed), mkdir(runners)]);
@@ -139,7 +139,7 @@ await test("MCP and monitor launch commands preserve both installed and package 
   ] as const;
   await Promise.all(
     cases.map(async ([name, command, args, cwd, packagePath, tool]) => {
-      await t.test(name, async (testCase) => {
+      await t.test(name, { concurrency: 2 }, async (testCase) => {
         const binary = tool ?? "codex-app-server";
         const launchArgs = args.map((arg) =>
           arg.replaceAll(`\${CLAUDE_PLUGIN_ROOT}`, plugin)
@@ -201,52 +201,56 @@ await test("MCP and monitor launch commands preserve both installed and package 
   );
 });
 
-await test("staged checks prefer run-p on PATH and keep pnpm exec when absent", async (t) => {
-  const { directory, installed, runners } = await launchPaths(t);
-  await Promise.all(
-    [false, true].map(async (useInstalled) => {
-      await t.test(
-        useInstalled ? "installed binary" : "package runner",
-        async () => {
-          const result = await execa(
-            process.execPath,
-            [path.join(root, ".husky/check-staged.ts")],
-            {
-              cwd: directory,
-              env: {
-                PATH: useInstalled
-                  ? [installed, runners].join(path.delimiter)
-                  : runners
-              },
-              extendEnv: false,
-              input: "fixture input\n",
-              reject: false
-            }
-          );
-          assert.equal(result.exitCode, 1);
-          assert.equal(result.stderr, "fixture stderr");
-          assert.deepEqual(result.stdout.split("\n"), [
-            "Running checks for staged paths: check:markdownlint-cli2, check:ultracite",
-            await realpath(directory),
-            useInstalled
-              ? path.join(installed, "run-p")
-              : path.join(runners, "pnpm"),
-            "fixture input",
-            ...(useInstalled ? [] : ["exec", "run-p"]),
-            "check:markdownlint-cli2",
-            "check:ultracite"
-          ]);
-        }
-      );
-    })
-  );
-});
+await test(
+  "staged checks prefer run-p on PATH and keep pnpm exec when absent",
+  { concurrency: 2 },
+  async (t) => {
+    const { directory, installed, runners } = await launchPaths(t);
+    await Promise.all(
+      [false, true].map(async (useInstalled) => {
+        await t.test(
+          useInstalled ? "installed binary" : "package runner",
+          async () => {
+            const result = await execa(
+              process.execPath,
+              [path.join(root, ".husky/check-staged.ts")],
+              {
+                cwd: directory,
+                env: {
+                  PATH: useInstalled
+                    ? [installed, runners].join(path.delimiter)
+                    : runners
+                },
+                extendEnv: false,
+                input: "fixture input\n",
+                reject: false
+              }
+            );
+            assert.equal(result.exitCode, 1);
+            assert.equal(result.stderr, "fixture stderr");
+            assert.deepEqual(result.stdout.split("\n"), [
+              "Running checks for staged paths: check:markdownlint-cli2, check:ultracite",
+              await realpath(directory),
+              useInstalled
+                ? path.join(installed, "run-p")
+                : path.join(runners, "pnpm"),
+              "fixture input",
+              ...(useInstalled ? [] : ["exec", "run-p"]),
+              "check:markdownlint-cli2",
+              "check:ultracite"
+            ]);
+          }
+        );
+      })
+    );
+  }
+);
 
-await test("the installed-root skill resolves its references", async (t) => {
-  const installed = await mkdtemp(path.join(tmpdir(), "claude-plugin-layout-"));
-  t.after(async () => {
-    await rm(installed, { force: true, recursive: true });
-  });
+await test("the installed-root skill resolves its references", async () => {
+  await using temporary = await mkdtempDisposable(
+    path.join(tmpdir(), "claude-plugin-layout-")
+  );
+  const installed = temporary.path;
   await cp(path.join(root, "skills"), path.join(installed, "skills"), {
     recursive: true
   });

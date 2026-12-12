@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtempDisposable, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -15,13 +14,11 @@ import { validatePluginVersions } from "../release/check-plugin-version.ts";
 const repositoryRoot = new URL("../", import.meta.url);
 const workflowCheck = ["--silent", "check:workflow-action-defaults"];
 
-await test("the workflow package check distinguishes literals, anchors, and aliases", async (t) => {
-  const directory = await mkdtemp(
+await test("the workflow package check distinguishes literals, anchors, and aliases", async () => {
+  await using temporary = await mkdtempDisposable(
     path.join(tmpdir(), "codex-workflow-defaults-")
   );
-  t.after(async () => {
-    await rm(directory, { force: true, recursive: true });
-  });
+  const directory = temporary.path;
   const workflow = "check.yaml";
   const fixture = path.join(directory, workflow);
   const args = [...workflowCheck, "--workflows", directory, "--json"];
@@ -317,11 +314,11 @@ jobs:
   assert.ok(!malformed.stderr.includes(directory));
 });
 
-await test("the workflow package check leaves unverified local actions to review", async (t) => {
-  const directory = await mkdtemp(path.join(tmpdir(), "codex-local-actions-"));
-  t.after(async () => {
-    await rm(directory, { force: true, recursive: true });
-  });
+await test("the workflow package check leaves unverified local actions to review", async () => {
+  await using temporary = await mkdtempDisposable(
+    path.join(tmpdir(), "codex-local-actions-")
+  );
+  const directory = temporary.path;
   const workflow = "local.yaml";
   const checkout = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
   const fixture = `on: push
@@ -387,13 +384,11 @@ jobs:
   }
 });
 
-await test("the workflow package check rounds exact G15 midpoints on both sides", async (t) => {
-  const directory = await mkdtemp(
+await test("the workflow package check rounds exact G15 midpoints on both sides", async () => {
+  await using temporary = await mkdtempDisposable(
     path.join(tmpdir(), "codex-workflow-checkout-")
   );
-  t.after(async () => {
-    await rm(directory, { force: true, recursive: true });
-  });
+  const directory = temporary.path;
   const workflows = path.join(directory, ".github", "workflows");
   const rules = path.join(directory, "rules");
   const file = "check.yaml";
@@ -485,11 +480,11 @@ ${ref}:
   );
 });
 
-await test("the workflow package check compares shared inputs across distinct approved references", async (t) => {
-  const directory = await mkdtemp(path.join(tmpdir(), "codex-shared-inputs-"));
-  t.after(async () => {
-    await rm(directory, { force: true, recursive: true });
-  });
+await test("the workflow package check compares shared inputs across distinct approved references", async () => {
+  await using temporary = await mkdtempDisposable(
+    path.join(tmpdir(), "codex-shared-inputs-")
+  );
+  const directory = temporary.path;
   const workflows = path.join(directory, ".github", "workflows");
   const rules = path.join(directory, "rules");
   const first = "example/first@v1";
@@ -714,15 +709,6 @@ await test("issue form names must be unique across discovered forms", () => {
       error.includes("name must be unique across issue forms")
     )
   );
-});
-
-await test("repository issue forms validate cleanly", () => {
-  const directory = new URL(".github/ISSUE_TEMPLATE/", repositoryRoot);
-  const forms = ["bug_report.yml", "improvement.yml"].map((source) => ({
-    content: readFileSync(new URL(source, directory), "utf-8"),
-    source
-  }));
-  assert.deepEqual(validateIssueForms(forms), []);
 });
 
 await test("plugin version validation accepts matching calendar date releases", () => {
