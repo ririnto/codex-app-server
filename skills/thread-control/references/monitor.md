@@ -2,9 +2,7 @@
 
 Use the plugin's launcher as the watch command.
 The launcher runs `codex-thread-monitor` from `PATH` when available and uses local npm packaging otherwise.
-In Claude Code, load [the input asset](../assets/monitor.json) and supply it to the native Monitor tool.
-In Codex or another host without that tool, run the same executable through the host's managed background-command facility with its 1800-second deadline and retain its owned process handle for cancellation.
-Do not assume a host has Claude Code's Monitor API.
+Load [the input asset](../assets/monitor.json) and supply it to the Claude Code Monitor tool.
 Resolve `CLAUDE_PLUGIN_ROOT` to this plugin's installed root if the host does not provide that environment variable.
 The plugin root is two directories above this skill directory.
 Replace `${CLAUDE_PLUGIN_ROOT}` in the JSON asset with that resolved root before submitting the Monitor input.

@@ -29,7 +29,6 @@ const mcpSchema = z.looseObject({
     z.looseObject({
       args: z.array(z.string()),
       command: z.string(),
-      cwd: z.string().optional(),
       env: z.record(z.string(), z.string())
     })
   )
@@ -52,7 +51,7 @@ const probeScript =
   '#!/bin/sh\nread -r input\npwd -P\nprintf "%s\\n" "$0" "$input" "$@"\nprintf "fixture stderr\\n" >&2\nexit 23\n';
 
 const launchPaths = async (t: TestContext) => {
-  const directory = await mkdtemp(path.join(tmpdir(), "codex plugin path "));
+  const directory = await mkdtemp(path.join(tmpdir(), "claude plugin path "));
   t.after(async () => {
     await rm(directory, { force: true, recursive: true });
   });
@@ -86,51 +85,32 @@ await test("MCP and monitor launch commands preserve both installed and package 
   const workspace = workspaceSchema.parse(
     yamlParser(await readFile(path.join(root, "pnpm-workspace.yaml"), "utf-8"))
   );
-  const [claudeConfig, codexConfig, monitor, readme, skill] = await Promise.all(
-    [
-      readJson(root, ".mcp.json", mcpSchema),
-      readJson(root, "mcp.json", mcpSchema),
-      readJson(
-        root,
-        "skills/thread-control/assets/monitor.json",
-        z.object({ command: z.string() })
-      ),
-      readFile(path.join(root, "README.md"), "utf-8"),
-      readFile(
-        path.join(root, "skills/thread-control/references/monitor.md"),
-        "utf-8"
-      )
-    ]
-  );
+  const [claudeConfig, monitor, readme, skill] = await Promise.all([
+    readJson(root, ".mcp.json", mcpSchema),
+    readJson(
+      root,
+      "skills/thread-control/assets/monitor.json",
+      z.object({ command: z.string() })
+    ),
+    readFile(path.join(root, "README.md"), "utf-8"),
+    readFile(
+      path.join(root, "skills/thread-control/references/monitor.md"),
+      "utf-8"
+    )
+  ]);
   const claude = claudeConfig.mcpServers["codex-app-server"];
-  const codex = codexConfig.mcpServers["codex-app-server"];
   const shellExample =
     /^```sh\n(?<command>NODE_USE_SYSTEM_CA=1 [^\n]+)\n```$/gmu;
-  const [claudeExample, codexExample, monitorExample] =
-    readme.matchAll(shellExample);
+  const [claudeExample, monitorExample] = readme.matchAll(shellExample);
   const [skillExample] = skill.matchAll(shellExample);
   const cases = [
     ["Claude MCP", claude.command, claude.args, directory, plugin],
-    [
-      "Codex MCP",
-      codex.command,
-      codex.args,
-      path.resolve(plugin, codex.cwd ?? ""),
-      "."
-    ],
     [
       "README Claude MCP",
       "/bin/sh",
       ["-c", claudeExample?.groups?.command ?? ""],
       directory,
       plugin
-    ],
-    [
-      "README Codex MCP",
-      "/bin/sh",
-      ["-c", codexExample?.groups?.command ?? ""],
-      plugin,
-      "."
     ],
     [
       "Monitor input",
@@ -161,12 +141,9 @@ await test("MCP and monitor launch commands preserve both installed and package 
     cases.map(async ([name, command, args, cwd, packagePath, tool]) => {
       await t.test(name, async (testCase) => {
         const binary = tool ?? "codex-app-server";
-        const launchArgs =
-          name === "Codex MCP"
-            ? args
-            : args.map((arg) =>
-                arg.replaceAll(`\${CLAUDE_PLUGIN_ROOT}`, plugin)
-              );
+        const launchArgs = args.map((arg) =>
+          arg.replaceAll(`\${CLAUDE_PLUGIN_ROOT}`, plugin)
+        );
         await Promise.all(
           [false, true].map(async (useInstalled) => {
             await testCase.test(
@@ -266,7 +243,7 @@ await test("staged checks prefer run-p on PATH and keep pnpm exec when absent", 
 });
 
 await test("the installed-root skill resolves its references", async (t) => {
-  const installed = await mkdtemp(path.join(tmpdir(), "codex-plugin-layout-"));
+  const installed = await mkdtemp(path.join(tmpdir(), "claude-plugin-layout-"));
   t.after(async () => {
     await rm(installed, { force: true, recursive: true });
   });

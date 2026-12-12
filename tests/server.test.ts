@@ -3922,119 +3922,124 @@ const monitorTests = () => {
     }
   }
 
-  void test("monitor never replays timestamp-qualified historical startup backlogs", async (t) => {
-    let injected = false;
-    const older = {
-      completedAt: 0,
-      id: "synthetic-older",
-      items: [],
-      status: "completed"
-    };
-    const baseline = {
-      completedAt: 0,
-      id: "synthetic-baseline",
-      items: [],
-      status: "completed"
-    };
-    let latest: FixtureTurn = baseline;
-    const { connections, requests, socket } = await socketFixture(
-      t,
-      ({ message, reply, connections: targets }) => {
-        if (message.method === "thread/loaded/list") {
-          reply({ data: ["watched"] });
-        } else if (message.method === "thread/turns/list") {
-          if (!injected) {
-            injected = true;
-            const [owner] = targets;
-            for (const turn of [older, baseline, older]) {
-              owner.send(
-                JSON.stringify({
-                  method: "turn/completed",
-                  params: { threadId: "watched", turn }
-                })
-              );
+  void test(
+    "monitor never replays timestamp-qualified historical startup backlogs",
+    { timeout: 10_000 },
+    async (t) => {
+      let injected = false;
+      const older = {
+        completedAt: 0,
+        id: "synthetic-older",
+        items: [],
+        status: "completed"
+      };
+      const baseline = {
+        completedAt: 0,
+        id: "synthetic-baseline",
+        items: [],
+        status: "completed"
+      };
+      let latest: FixtureTurn = baseline;
+      const startupFixture = await socketFixture(
+        t,
+        ({ message, reply, connections: targets }) => {
+          if (message.method === "thread/loaded/list") {
+            reply({ data: ["watched"] });
+          } else if (message.method === "thread/turns/list") {
+            if (!injected) {
+              injected = true;
+              const [owner] = targets;
+              for (const turn of [older, baseline, older]) {
+                owner.send(
+                  JSON.stringify({
+                    method: "turn/completed",
+                    params: { threadId: "watched", turn }
+                  })
+                );
+              }
             }
+            reply({ data: [latest] });
+          } else {
+            reply({ thread: { name: null, status: "idle" } });
           }
-          reply({ data: [latest] });
-        } else {
-          reply({ thread: { name: null, status: "idle" } });
         }
+      );
+      const { connections, requests } = startupFixture;
+      const { child, events, exited } = await monitorAtStartup(
+        t,
+        startupFixture,
+        ["--include-unnamed", "--include-initial", "--thread", "*"],
+        false
+      );
+      await t.waitFor(() => {
+        assert.ok(requests.some(({ method }) => method === "thread/read"));
+      });
+      const [owner] = connections;
+      owner.send(
+        JSON.stringify({
+          method: "thread/status/changed",
+          params: { status: "active", threadId: "watched" }
+        })
+      );
+      await t.waitFor(() => {
+        assert.equal(events.at(-1)?.status, "active");
+      });
+      assert.equal(events.length, 2);
+      assert.ok(events.every(({ event }) => event === "threadStatus"));
+      const fresh = {
+        completedAt: Math.floor(Date.now() / 1000),
+        id: "synthetic-post-launch",
+        items: [
+          {
+            phase: "final_answer",
+            text: "Synthetic current final",
+            type: "agentMessage"
+          }
+        ],
+        status: "completed"
+      };
+      for (const turn of [older, baseline, fresh]) {
+        owner.send(
+          JSON.stringify({
+            method: "turn/completed",
+            params: { threadId: "watched", turn }
+          })
+        );
       }
-    );
-    const { child, events, exited } = monitor(t, socket, [
-      "--include-unnamed",
-      "--include-initial",
-      "--thread",
-      "*"
-    ]);
-    await t.waitFor(() => {
-      assert.ok(requests.some(({ method }) => method === "thread/read"));
-    });
-    const [owner] = connections;
-    owner.send(
-      JSON.stringify({
-        method: "thread/status/changed",
-        params: { status: "active", threadId: "watched" }
-      })
-    );
-    await t.waitFor(() => {
-      assert.equal(events.at(-1)?.status, "active");
-    });
-    assert.equal(events.length, 2);
-    assert.ok(events.every(({ event }) => event === "threadStatus"));
-    const fresh = {
-      completedAt: Math.floor(Date.now() / 1000),
-      id: "synthetic-post-launch",
-      items: [
-        {
-          phase: "final_answer",
-          text: "Synthetic current final",
-          type: "agentMessage"
-        }
-      ],
-      status: "completed"
-    };
-    for (const turn of [older, baseline, fresh]) {
+      latest = fresh;
       owner.send(
         JSON.stringify({
           method: "turn/completed",
-          params: { threadId: "watched", turn }
+          params: { threadId: "watched", turn: older }
         })
       );
-    }
-    latest = fresh;
-    owner.send(
-      JSON.stringify({
-        method: "turn/completed",
-        params: { threadId: "watched", turn: older }
-      })
-    );
-    owner.send(
-      JSON.stringify({
-        method: "thread/status/changed",
-        params: { status: "idle", threadId: "watched" }
-      })
-    );
-    await t.waitFor(() => {
-      assert.deepEqual(
-        { event: events.at(-1)?.event, status: events.at(-1)?.status },
-        { event: "threadStatus", status: "idle" }
+      owner.send(
+        JSON.stringify({
+          method: "thread/status/changed",
+          params: { status: "idle", threadId: "watched" }
+        })
       );
-    });
-    const terminals = events.filter(
-      ({ turnId }) => typeof turnId === "string" && turnId !== ""
-    );
-    assert.equal(terminals.length, 1);
-    assert.equal(terminals[0].turnId, fresh.id);
-    assert.equal(terminals[0].previous, "active");
-    assert.equal(terminals[0].threadName, null);
-    assert.equal(terminals[0].finalMessage, "Synthetic current final");
-    child.kill("SIGTERM");
-    assert.deepEqual(await exited, [0, null]);
-    await t.waitFor(() => {
-      assert.equal(connections.size, 0);
-    });
-  });
+      await t.waitFor(() => {
+        assert.deepEqual(
+          { event: events.at(-1)?.event, status: events.at(-1)?.status },
+          { event: "threadStatus", status: "idle" }
+        );
+      });
+      const terminals = events.filter(
+        ({ turnId }) => typeof turnId === "string" && turnId !== ""
+      );
+      assert.equal(terminals.length, 1);
+      assert.equal(terminals[0].turnId, fresh.id);
+      assert.equal(terminals[0].previous, "active");
+      assert.equal(terminals[0].threadName, null);
+      assert.equal(terminals[0].finalMessage, "Synthetic current final");
+      child.kill("SIGTERM");
+      assert.deepEqual(await exited, [0, null]);
+      await t.waitFor(() => {
+        assert.equal(connections.size, 0);
+      });
+    }
+  );
 
   void test("monitor reports socket loss as a transport systemError and exits without reconnecting", async (t) => {
     const { connections, socket } = await socketFixture(t, ({ reply }) => {
@@ -5702,16 +5707,17 @@ const monitorTests = () => {
         params: { status: { type: "idle" }, threadId: "legacy" }
       })
     );
-    await delay(50);
+    await t.waitFor(() => {
+      assert.equal(
+        requests.filter(
+          (request) =>
+            request.method === "thread/turns/list" &&
+            monitorParams.parse(request.params).threadId === "paginated"
+        ).length,
+        2
+      );
+    });
     assert.equal(events.length, 2);
-    assert.equal(
-      requests.filter(
-        (request) =>
-          request.method === "thread/turns/list" &&
-          monitorParams.parse(request.params).threadId === "paginated"
-      ).length,
-      2
-    );
     assert.equal(
       requests.filter(
         (request) =>
@@ -5904,7 +5910,13 @@ const monitorTests = () => {
       }
     };
     notify("active");
-    await delay(50);
+    await t.waitFor(() => {
+      assert.ok(
+        events.some(
+          (event) => event.event === "threadStatus" && event.status === "active"
+        )
+      );
+    });
     assert.equal(statusReads(), 2);
     assert.deepEqual(
       events.filter((event) => event.event === "threadStatus"),

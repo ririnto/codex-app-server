@@ -77,14 +77,11 @@ for (const file of files) {
   ) {
     checks.add("check:workflow-action-defaults");
     checks.add("check:ultracite");
-  } else if (
-    file === ".claude-plugin/plugin.json" ||
-    file === ".codex-plugin/plugin.json"
-  ) {
+  } else if (file === ".claude-plugin/plugin.json") {
     checks.add("check:plugin-version");
     checks.add("check:ultracite");
     testFiles.add("tests/plugin.test.ts");
-  } else if (file === ".mcp.json" || file === "mcp.json") {
+  } else if (file === ".mcp.json") {
     checks.add("check:ultracite");
     testFiles.add("tests/plugin.test.ts");
   } else if (file === "package.json") {
