@@ -1798,6 +1798,50 @@ const mcpTests = () => {
     assert.equal(queueReceipt.parse(second.value).status, "queued");
     assert.ok(queueReceipt.parse(first.value).id);
     assert.deepEqual(delivered, []);
+    const { tools } = await client.listTools();
+    const summaryTool = tools.find(
+      ({ name }) => name === "codex_queue_summary"
+    );
+    assert.equal(summaryTool?.annotations?.readOnlyHint, true);
+    assert.equal(summaryTool?.annotations?.openWorldHint, false);
+    const beforeSummary = requests.length;
+    const invalid = await call(client, "codex_queue_summary", {
+      thread_id: " "
+    });
+    assert.equal(invalid.error, true);
+    const empty = await call(client, "codex_queue_summary", {
+      thread_id: "unknown-thread"
+    });
+    assert.deepEqual(empty.value, {
+      counts: {},
+      unfinished: [],
+      exceptions: []
+    });
+    const pending = await call(client, "codex_queue_summary", {
+      thread_id: threadId
+    });
+    const pendingSummary = z
+      .strictObject({
+        counts: z.strictObject({ queued: z.literal(2) }),
+        unfinished: z.array(
+          z.strictObject({
+            id: z.string(),
+            status: z.literal("queued"),
+            waitingMs: z.number().int().nonnegative()
+          })
+        ),
+        exceptions: z.array(z.never())
+      })
+      .parse(pending.value);
+    assert.deepEqual(
+      pendingSummary.unfinished.map(({ id }) => id),
+      [queueReceipt.parse(first.value).id, queueReceipt.parse(second.value).id]
+    );
+    assert.ok(
+      pendingSummary.unfinished[0].waitingMs >=
+        pendingSummary.unfinished[1].waitingMs
+    );
+    assert.equal(requests.length, beforeSummary);
     assert.ok(!requests.some((request) => request.method === "turn/steer"));
     turns[0].status = "completed";
     for (const ws of connections) {
@@ -1821,6 +1865,14 @@ const mcpTests = () => {
       },
       { timeout: 2000 }
     );
+    const summary = await call(client, "codex_queue_summary", {
+      thread_id: threadId
+    });
+    assert.deepEqual(summary.value, {
+      counts: { completed: 2 },
+      unfinished: [],
+      exceptions: []
+    });
     const receipt = await call(client, "codex_queue", {
       thread_id: threadId
     });
@@ -1984,6 +2036,20 @@ const mcpTests = () => {
       queueResult.parse(cancelled.value).messages[0].status,
       "refused"
     );
+    const summary = await call(client, "codex_queue_summary", {
+      thread_id: "fixture"
+    });
+    assert.deepEqual(summary.value, {
+      counts: { refused: 1 },
+      unfinished: [],
+      exceptions: [
+        {
+          id: queueReceipt.parse(queued.value).id,
+          status: "refused",
+          reason: "cancelled"
+        }
+      ]
+    });
     assert.match(
       queueResult.parse(cancelled.value).messages[0].reason,
       /Cancelled/u
@@ -2140,7 +2206,10 @@ const mcpTests = () => {
         );
       }
     );
-    await call(client, "codex_send", { text: "later", thread_id: "fixture" });
+    const queued = await call(client, "codex_send", {
+      text: "later",
+      thread_id: "fixture"
+    });
     for (const ws of connections) {
       ws.close();
     }
@@ -2150,6 +2219,20 @@ const mcpTests = () => {
       },
       { timeout: 2000 }
     );
+    const summary = await call(client, "codex_queue_summary", {
+      thread_id: "fixture"
+    });
+    assert.deepEqual(summary.value, {
+      counts: { refused: 1 },
+      unfinished: [],
+      exceptions: [
+        {
+          id: queueReceipt.parse(queued.value).id,
+          status: "refused",
+          reason: "connectionClosed"
+        }
+      ]
+    });
     const receipt = await call(client, "codex_queue", {
       thread_id: "fixture"
     });
@@ -2163,6 +2246,104 @@ const mcpTests = () => {
     );
     assert.ok(!requests.some((request) => request.method === "turn/start"));
   });
+
+  for (const outcome of ["lost", "failed"] as const) {
+    void test(`queue summary distinguishes ${outcome} delivery without leaking payloads`, async (t) => {
+      const threadId = `private-thread-${outcome}`;
+      const text = "private-message-body";
+      const turnId = "private-turn-id";
+      const error = "private-upstream-error";
+      let status = "inProgress";
+      let currentId = "original";
+      const { client, connections, requests } = await fixture(
+        t,
+        ({ message, reply, ws }) => {
+          if (message.method === "thread/read") {
+            reply({
+              thread: {
+                turns: [{ id: currentId, status, error: { message: error } }]
+              }
+            });
+          } else if (message.method === "turn/start") {
+            if (outcome === "lost") {
+              ws.terminate();
+            } else {
+              currentId = turnId;
+              status = "inProgress";
+              reply({ turn: { id: turnId, status } });
+            }
+          } else {
+            reply({});
+          }
+        }
+      );
+      const queued = await call(client, "codex_send", {
+        thread_id: threadId,
+        text
+      });
+      const { id } = queueReceipt.parse(queued.value);
+      status = "completed";
+      const wake = () => {
+        for (const ws of connections) {
+          ws.send(
+            JSON.stringify({
+              method: "turn/completed",
+              params: { threadId, turn: { id: currentId, status } }
+            })
+          );
+        }
+      };
+      wake();
+      if (outcome === "failed") {
+        await t.waitFor(
+          async () => {
+            const summary = await call(client, "codex_queue_summary", {
+              thread_id: threadId
+            });
+            assert.deepEqual(summary.value, {
+              counts: { started: 1 },
+              unfinished: [{ id, status: "started" }],
+              exceptions: []
+            });
+          },
+          { timeout: 2000 }
+        );
+        status = "failed";
+        wake();
+      }
+      const expected =
+        outcome === "lost"
+          ? {
+              counts: { unconfirmed: 1 },
+              unfinished: [
+                { id, status: "unconfirmed", reason: "deliveryUnconfirmed" }
+              ],
+              exceptions: []
+            }
+          : {
+              counts: { failed: 1 },
+              unfinished: [],
+              exceptions: [{ id, status: "failed", reason: "turnFailed" }]
+            };
+      await t.waitFor(
+        async () => {
+          const summary = await call(client, "codex_queue_summary", {
+            thread_id: threadId
+          });
+          assert.deepEqual(summary.value, expected);
+          for (const secret of [threadId, text, turnId, error]) {
+            assert.ok(!summary.text.includes(secret));
+          }
+        },
+        { timeout: 2000 }
+      );
+      assert.equal(
+        requests.filter(({ method }) => method === "turn/start").length,
+        1
+      );
+      assert.ok(!requests.some(({ method }) => method === "turn/steer"));
+    });
+  }
 
   const uncertainThreads: [string, Record<string, unknown>][] = [
     ["missing status", { turns: [{ id: "active" }] }],
@@ -2308,7 +2489,10 @@ const mcpTests = () => {
         }
       }
     );
-    await call(client, "codex_send", { text: "later", thread_id: "fixture" });
+    const queued = await call(client, "codex_send", {
+      text: "later",
+      thread_id: "fixture"
+    });
     active = false;
     for (const ws of connections) {
       ws.send(
@@ -2327,6 +2511,20 @@ const mcpTests = () => {
       },
       { timeout: 2000 }
     );
+    const summary = await call(client, "codex_queue_summary", {
+      thread_id: "fixture"
+    });
+    assert.deepEqual(summary.value, {
+      counts: { refused: 1 },
+      unfinished: [],
+      exceptions: [
+        {
+          id: queueReceipt.parse(queued.value).id,
+          status: "refused",
+          reason: "startRejected"
+        }
+      ]
+    });
     const receipt = await call(client, "codex_queue", {
       thread_id: "fixture"
     });
@@ -6582,6 +6780,7 @@ const monitorTests = () => {
     ]) {
       void test(`monitor correlates status-only startup terminals with native baselines: ${outcome}/${race}`, async (t) => {
         let initializes = 0;
+        let injected = false;
         const fresh = {
           ...(race === "historical" ? { completedAt: 0 } : {}),
           id: "synthetic-startup-turn",
@@ -6636,8 +6835,10 @@ const monitorTests = () => {
               };
               if (
                 race === "idle-read" &&
+                !injected &&
                 monitorParams.parse(message.params).includeTurns !== true
               ) {
+                injected = true;
                 const [owner] = targets;
                 owner.send(
                   JSON.stringify({

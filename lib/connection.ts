@@ -7,6 +7,13 @@ import { promisify } from "node:util";
 import { WebSocket } from "ws";
 import { z } from "zod";
 
+/**
+ * A JSON-RPC error response received for a native request.
+ */
+export class NativeResponseError extends Error {
+  override name = "NativeResponseError";
+}
+
 const REQUEST_TIMEOUT_MS = 300_000;
 const rawFrame = z.union([
   z.instanceof(Buffer),
@@ -213,7 +220,9 @@ export const openClient = async ({
         })
         .parse(event.detail);
       if (message.error !== undefined && message.error !== null) {
-        throw new Error(`${method}: ${JSON.stringify(message.error)}`);
+        throw new NativeResponseError(
+          `${method}: ${JSON.stringify(message.error)}`
+        );
       }
       ({ result } = message);
     } catch (error) {
