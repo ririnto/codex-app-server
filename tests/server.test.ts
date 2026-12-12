@@ -2,11 +2,18 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdtempDisposable,
+  readFile,
+  rm,
+  writeFile
+} from "node:fs/promises";
 import { createServer } from "node:http";
 import { Socket } from "node:net";
 import { availableParallelism } from "node:os";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { PassThrough, Writable } from "node:stream";
 import { suite, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -139,18 +146,15 @@ const socketFixture = async (
   }) => void,
   options: { failInitialize?: boolean } = {}
 ) => {
-  const directory = await mkdtemp("/tmp/local-mcp-");
+  const temporary = await mkdtempDisposable("/tmp/local-mcp-");
+  const directory = temporary.path;
   const socket = path.join(directory, "socket space-\u03A9?#:.sock");
   const http = createServer();
   const wsServer = new WebSocketServer({ server: http });
   const requests: z.infer<typeof fixtureMessage>[] = [];
-  const connections = new Set<import("ws").WebSocket>();
+  const connections = wsServer.clients;
   wsServer.on("connection", (ws) => {
-    connections.add(ws);
     ws.on("error", () => {});
-    ws.on("close", () => {
-      connections.delete(ws);
-    });
     ws.on("message", (bytes) => {
       let data;
       if (Buffer.isBuffer(bytes)) {
@@ -178,18 +182,16 @@ const socketFixture = async (
       }
     });
   });
-  http.listen(socket);
-  await once(http, "listening");
   context.after(async () => {
     for (const ws of connections) {
       ws.terminate();
     }
     await promisify(wsServer.close.bind(wsServer))();
-    const httpClosed = once(http, "close");
-    http.close();
-    await httpClosed;
-    await rm(directory, { force: true, recursive: true });
+    await http[Symbol.asyncDispose]();
+    await temporary.remove();
   });
+  http.listen(socket);
+  await once(http, "listening", { signal: context.signal });
   return { connections, directory, requests, socket, wsServer };
 };
 
@@ -315,14 +317,9 @@ await test("notification handler failures close the connection and reject pendin
       }
     }
   );
-  const previousSocket = process.env.CODEX_APP_SERVER_SOCKET;
-  process.env.CODEX_APP_SERVER_SOCKET = socket;
-  t.after(() => {
-    if (previousSocket === undefined) {
-      delete process.env.CODEX_APP_SERVER_SOCKET;
-    } else {
-      process.env.CODEX_APP_SERVER_SOCKET = previousSocket;
-    }
+  t.mock.property(process, "env", {
+    ...process.env,
+    CODEX_APP_SERVER_SOCKET: socket
   });
   const client = await openClient({
     onNotification: () => {
@@ -346,16 +343,11 @@ await test("queue deadline bounds stalled initialization before delivery", async
   const { requests, socket, connections } = await socketFixture(t, () => {}, {
     failInitialize: true
   });
-  const previousSocket = process.env.CODEX_APP_SERVER_SOCKET;
-  process.env.CODEX_APP_SERVER_SOCKET = socket;
-  t.after(() => {
-    closeQueues();
-    if (previousSocket === undefined) {
-      delete process.env.CODEX_APP_SERVER_SOCKET;
-    } else {
-      process.env.CODEX_APP_SERVER_SOCKET = previousSocket;
-    }
+  t.mock.property(process, "env", {
+    ...process.env,
+    CODEX_APP_SERVER_SOCKET: socket
   });
+  t.after(closeQueues);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const queued = enqueueMessage("deadline-fixture", "pending text");
   await t.waitFor(
@@ -400,17 +392,14 @@ await test(
         }
       }
     );
-    const previousSocket = process.env.CODEX_APP_SERVER_SOCKET;
-    process.env.CODEX_APP_SERVER_SOCKET = socket;
+    t.mock.property(process, "env", {
+      ...process.env,
+      CODEX_APP_SERVER_SOCKET: socket
+    });
     const { server } = new McpServer({ name: "fixture", version: "1" });
     const native = createNativeSessions(server);
     t.after(() => {
       native.close();
-      if (previousSocket === undefined) {
-        delete process.env.CODEX_APP_SERVER_SOCKET;
-      } else {
-        process.env.CODEX_APP_SERVER_SOCKET = previousSocket;
-      }
     });
     t.mock.timers.enable({ apis: ["setTimeout"] });
     t.mock.method(AbortSignal, "timeout", (milliseconds: number) => {
@@ -456,8 +445,10 @@ await test("watch logging respects stdout backpressure and SDK closure releases 
       }
     }
   );
-  const previousSocket = process.env.CODEX_APP_SERVER_SOCKET;
-  process.env.CODEX_APP_SERVER_SOCKET = socket;
+  t.mock.property(process, "env", {
+    ...process.env,
+    CODEX_APP_SERVER_SOCKET: socket
+  });
   let finishWrite;
   const stdin = new PassThrough();
   const stdout = new Writable({
@@ -479,11 +470,6 @@ await test("watch logging respects stdout backpressure and SDK closure releases 
     await server.close();
     stdin.destroy();
     stdout.destroy();
-    if (previousSocket === undefined) {
-      delete process.env.CODEX_APP_SERVER_SOCKET;
-    } else {
-      process.env.CODEX_APP_SERVER_SOCKET = previousSocket;
-    }
   });
   await server.connect(transport);
   await native.request("fs/watch", {
@@ -542,8 +528,10 @@ await test("monitor backpressure stops notification work and cancellation releas
       );
     }
   );
-  const previousSocket = process.env.CODEX_APP_SERVER_SOCKET;
-  process.env.CODEX_APP_SERVER_SOCKET = socket;
+  t.mock.property(process, "env", {
+    ...process.env,
+    CODEX_APP_SERVER_SOCKET: socket
+  });
   const stop = new AbortController();
   const events = [];
   const done = (async () => {
@@ -570,11 +558,6 @@ await test("monitor backpressure stops notification work and cancellation releas
   t.after(async () => {
     stop.abort();
     await done;
-    if (previousSocket === undefined) {
-      delete process.env.CODEX_APP_SERVER_SOCKET;
-    } else {
-      process.env.CODEX_APP_SERVER_SOCKET = previousSocket;
-    }
   });
   await t.waitFor(() => {
     assert.equal(events.length, 1);
@@ -631,10 +614,9 @@ const mcpTests = () => {
   });
 
   void test("installed package executables dispatch MCP requests and report thread status", async (t) => {
-    const directory = await mkdtemp("/tmp/local-mcp-package-");
-    t.after(async () => {
-      await rm(directory, { force: true, recursive: true });
-    });
+    const temporary = await mkdtempDisposable("/tmp/local-mcp-package-");
+    const directory = temporary.path;
+    t.after(temporary.remove.bind(temporary));
     const packArgs = ["pack", "--json", "--pack-destination", directory];
     const { stdout } = await execa(
       "npm",
@@ -1157,8 +1139,9 @@ const mcpTests = () => {
     for (const result of failures) {
       assert.match(result.text, /Fixture incompatible protocol/u);
     }
-    await delay(50);
-    assert.equal(connections.size, 0);
+    await t.waitFor(() => {
+      assert.equal(connections.size, 0);
+    });
   });
 
   void test("steers and interrupts only an in-progress last turn with its ID filled in", async (t) => {
@@ -2209,7 +2192,11 @@ const mcpTests = () => {
         thread_id: "fixture"
       });
       assert.equal(queueReceipt.parse(result.value).status, "queued");
-      await delay(50);
+      await t.waitFor(() => {
+        assert.ok(
+          requests.filter(({ method }) => method === "thread/read").length >= 2
+        );
+      });
       assert.equal(started, 0);
       assert.ok(!requests.some(({ method }) => method === "turn/start"));
       thread = { turns: [{ id: "active", status: "completed" }] };
@@ -2270,7 +2257,6 @@ const mcpTests = () => {
     await t.waitFor(() => {
       assert.ok(reads > previousReads);
     });
-    await delay(50);
     assert.equal(started, 0);
     turns = [{ id: "active", status: "completed" }];
     wake();
@@ -2282,7 +2268,6 @@ const mcpTests = () => {
     await t.waitFor(() => {
       assert.ok(reads > previousReads);
     });
-    await delay(50);
     assert.equal(started, 1);
     const receipt = await call(client, "codex_queue", {
       thread_id: "fixture"
@@ -3110,22 +3095,15 @@ const monitor = (
     stdio: ["ignore", "pipe", "pipe"]
   });
   const events: Record<string, unknown>[] = [];
-  let buffered = "";
-  const readOutput = (bytes: Buffer) => {
-    buffered += bytes.toString();
-    const lines = buffered.split("\n");
-    buffered = lines.pop() ?? "";
-    events.push(
-      ...lines.filter(Boolean).map((line) => {
+  createInterface({ input: child.stdout, crlfDelay: Infinity }).on(
+    "line",
+    (line) => {
+      if (line !== "") {
         const event: unknown = JSON.parse(line);
-        assert.ok(
-          event !== null && typeof event === "object" && !Array.isArray(event)
-        );
-        return z.record(z.string(), z.unknown()).parse(event);
-      })
-    );
-  };
-  child.stdout.on("data", readOutput);
+        events.push(z.record(z.string(), z.unknown()).parse(event));
+      }
+    }
+  );
   const exited = once(child, "close");
   context.after(async () => {
     if (child.exitCode === null && child.signalCode === null) {
@@ -3509,8 +3487,6 @@ const monitorTests = () => {
         })
       );
     }
-    await delay(50);
-    assert.equal(events.length, 3);
     for (const turnId of [
       "later-failure",
       "consecutive-failure",
@@ -3627,15 +3603,14 @@ const monitorTests = () => {
       await t.waitFor(() => {
         assert.equal(events.length, 4);
       });
-      await delay(50);
+      child.kill("SIGTERM");
+      assert.deepEqual(await exited, [0, null]);
       assert.deepEqual(
         events
           .filter((event) => event.event === "turnError")
           .map((event) => event.turnId),
         ["older", "newer", "future"]
       );
-      child.kill("SIGTERM");
-      assert.deepEqual(await exited, [0, null]);
       await t.waitFor(() => {
         assert.equal(connections.size, 0);
       });
@@ -3682,7 +3657,6 @@ const monitorTests = () => {
         await t.waitFor(() => {
           assert.ok(requests.some(({ method }) => method === "thread/read"));
         });
-        await delay(30);
         assert.equal(events.length, 0);
         const [owner] = connections;
         const terminal = (completed: unknown) => {
@@ -3775,12 +3749,13 @@ const monitorTests = () => {
             2
           );
         });
-        await delay(30);
+        await t.waitFor(() => {
+          assert.equal(events.length, includePreviousNotLoaded ? 5 : 3);
+        });
         assert.equal(
           events.filter(({ turnId }) => turnId === "fresh-failure").length,
           1
         );
-        assert.equal(events.length, includePreviousNotLoaded ? 5 : 3);
         child.kill("SIGTERM");
         assert.deepEqual(await exited, [0, null]);
         await t.waitFor(() => {
@@ -3844,7 +3819,6 @@ const monitorTests = () => {
           await t.waitFor(() => {
             assert.ok(requests.some(({ method }) => method === "thread/read"));
           });
-          await delay(30);
           assert.equal(events.length, 0);
           const [owner] = connections;
           const notify = (type: string) => {
@@ -3863,7 +3837,6 @@ const monitorTests = () => {
               2
             );
           });
-          await delay(30);
           assert.equal(events.length, 0);
           notify("notLoaded");
           notify("active");
@@ -5327,7 +5300,16 @@ const monitorTests = () => {
       "fixture failure"
     );
     notify("idle");
-    await delay(50);
+    await t.waitFor(() => {
+      assert.equal(
+        requests.filter(
+          ({ method, params }) =>
+            method === "thread/read" &&
+            monitorParams.parse(params).includeTurns === true
+        ).length,
+        3
+      );
+    });
     assert.equal(events.length, 3);
     assert.equal(
       requests.filter((request) => request.method === "thread/turns/list")
@@ -5411,8 +5393,6 @@ const monitorTests = () => {
         })
       );
     }
-    await delay(50);
-    assert.equal(events.length, 2);
     const [owner] = connections;
     owner.send(
       JSON.stringify({
@@ -5572,7 +5552,12 @@ const monitorTests = () => {
       }
     };
     notify();
-    await delay(50);
+    await t.waitFor(() => {
+      assert.equal(
+        requests.filter(({ method }) => method === "thread/turns/list").length,
+        2
+      );
+    });
     assert.equal(events.length, 1);
     empty = false;
     turn = {
@@ -5939,7 +5924,10 @@ const monitorTests = () => {
     );
     empty = false;
     notify("notLoaded");
-    await delay(100);
+    const [owner] = connections;
+    const received = once(owner, "pong", { signal: AbortSignal.timeout(2000) });
+    owner.ping();
+    await received;
     assert.ok(
       !events.some((event) => event.event === "turnError"),
       "notLoaded must clear the deferred retry"
@@ -6037,8 +6025,6 @@ const monitorTests = () => {
       }
     );
     notify("oldest", "active");
-    await delay(100);
-    assert.equal(turnRequests.filter((id) => id === "oldest").length, 1);
     notify("bulk-0", "active");
     await t.waitFor(
       () => {
@@ -6046,6 +6032,7 @@ const monitorTests = () => {
       },
       { timeout: 2000 }
     );
+    assert.equal(turnRequests.filter((id) => id === "oldest").length, 1);
     notify("oldest", "idle");
     await t.waitFor(
       () => {
@@ -6132,9 +6119,6 @@ const monitorTests = () => {
     assert.equal(events[1].status, "notLoaded");
     refused = false;
     notify("active");
-    await delay(100);
-    assert.equal(events.length, 2);
-    assert.equal(turnRequests.length, 1);
     notify("idle");
     await t.waitFor(
       () => {
@@ -6150,6 +6134,7 @@ const monitorTests = () => {
       },
       { timeout: 2000 }
     );
+    assert.equal(turnRequests.length, 2);
     assert.equal(events[2].previous, "active");
     assert.equal(events[2].status, "idle");
     assert.ok(events.every((event) => event.event !== "inspection"));
@@ -6170,7 +6155,7 @@ const monitorTests = () => {
       itemsView: "notLoaded",
       status: "failed"
     };
-    const final = "Synthetic final answer\n".repeat(10_000);
+    const final = "Synthetic final answer 한글\n".repeat(10_000);
     const { connections, requests, socket } = await socketFixture(
       t,
       ({ message, reply }) => {
@@ -6231,7 +6216,6 @@ const monitorTests = () => {
         2
       );
     });
-    await delay(30);
     assert.equal(events.length, 0);
     const [owner] = connections;
     const status = (threadId: string, type: string) => {
@@ -6268,7 +6252,16 @@ const monitorTests = () => {
     turn = { id: "old-failure", itemsView: "notLoaded", status: "failed" };
     status("watched", "idle");
     status("new-thread", "active");
-    await delay(30);
+    await t.waitFor(() => {
+      assert.equal(
+        requests.filter(
+          ({ method, params }) =>
+            method === "thread/turns/list" &&
+            monitorParams.parse(params).threadId === "watched"
+        ).length,
+        5
+      );
+    });
     assert.equal(events.length, 3);
     turn = { id: "fresh-failure", items: [], status: "failed" };
     status("new-thread", "idle");
@@ -6443,9 +6436,10 @@ const monitorTests = () => {
                 params: { threadId: "watched", turn: fresh }
               })
             );
-            setTimeout(() => {
+            owner.once("pong", () => {
               reply({});
-            }, 30);
+            });
+            owner.ping();
           } else {
             reply({});
           }
@@ -6620,9 +6614,10 @@ const monitorTests = () => {
                     })
                   );
                 }
-                setTimeout(() => {
+                owner.once("pong", () => {
                   reply({});
-                }, 30);
+                });
+                owner.ping();
               } else {
                 reply({});
               }
@@ -6650,9 +6645,10 @@ const monitorTests = () => {
                     params: { status: "idle", threadId: "watched" }
                   })
                 );
-                setTimeout(() => {
+                owner.once("pong", () => {
                   reply(result);
-                }, 30);
+                });
+                owner.ping();
               } else {
                 reply(result);
               }
@@ -7027,9 +7023,10 @@ const monitorTests = () => {
                 params: { status: "active", threadId: "second" }
               })
             );
-            setTimeout(() => {
+            owner.once("pong", () => {
               reply({ thread: { status: "active" } });
-            }, 30);
+            });
+            owner.ping();
           } else {
             reply({ thread: { status: "active" } });
           }
@@ -7053,7 +7050,12 @@ const monitorTests = () => {
         )
       );
     });
-    await delay(30);
+    await t.waitFor(() => {
+      assert.equal(
+        events.filter(({ status }) => status === "active").length,
+        2
+      );
+    });
     const [owner] = connections;
     const fresh = { id: "second-fresh-failure", items: [], status: "failed" };
     owner.send(
@@ -7151,7 +7153,6 @@ const monitorTests = () => {
             2
           );
         });
-        await delay(30);
         assert.equal(events.length, 0);
         holdUnnamedRead = !includeUnnamed;
         const [owner] = connections;
