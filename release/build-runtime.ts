@@ -13,13 +13,10 @@ import { fileURLToPath } from "node:url";
 
 const sourceRoot = new URL("../", import.meta.url);
 const outputRoot = new URL("dist/", sourceRoot);
-const libraries = readdirSync(new URL("lib/", sourceRoot), {
-  withFileTypes: true
-});
 const sources = [
   "server.ts",
   "monitor.ts",
-  ...libraries
+  ...readdirSync(new URL("lib/", sourceRoot), { withFileTypes: true })
     .filter(
       (entry) =>
         entry.isFile() &&

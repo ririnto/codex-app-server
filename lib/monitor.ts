@@ -69,6 +69,9 @@ const transientRead = (error: unknown) =>
 const historicalTurn = (turn: z.infer<typeof nativeTurn>, startedAt: number) =>
   typeof turn.completedAt === "number" && turn.completedAt < startedAt;
 
+const isSelectedThread = (threadIds: readonly string[], threadId: string) =>
+  threadIds.includes("*") || threadIds.includes(threadId);
+
 /**
  * Watch native thread status broadcasts without resuming threads or claiming a writer.
  * Silently baseline existing work and output configured, enriched events one at a time.
@@ -117,7 +120,7 @@ export const watchThreads = async ({
         ) &&
         threadId !== undefined &&
         threadId !== "" &&
-        (threadIds.includes("*") || threadIds.includes(threadId)) &&
+        isSelectedThread(threadIds, threadId) &&
         !(note.method === "error" && params.willRetry === true)
       ) {
         initial = !startup.ready;
@@ -194,8 +197,6 @@ export const watchThreads = async ({
   const pending = new Set<string>();
   const turnReadRefused = new Set<string>();
   const capability = { noticed: false };
-  const selected = (threadId: string) =>
-    threadIds.includes("*") || threadIds.includes(threadId);
   const turnItems = async (threadId: string, turnId: string) => {
     let items: z.infer<typeof nativeItem>[] = [];
     const cursors = new Set<string>();
@@ -592,7 +593,7 @@ export const watchThreads = async ({
       params === undefined ||
       threadId === undefined ||
       threadId === "" ||
-      !selected(threadId)
+      !isSelectedThread(threadIds, threadId)
     ) {
       return;
     }

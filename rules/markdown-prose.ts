@@ -73,8 +73,7 @@ export const segmentsByLine = (
             "_".repeat(character.length)
           )
         : token.text;
-      const lines = prose.split(/\r\n|\r|\n/u);
-      for (const [index, text] of lines.entries()) {
+      for (const [index, text] of prose.split(/\r\n|\r|\n/u).entries()) {
         if (text.trim() !== "") {
           const lineNumber = token.startLine + index;
           const startColumn = index === 0 ? token.startColumn : 1;

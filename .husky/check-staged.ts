@@ -22,12 +22,13 @@ if (files.includes("package.json")) {
   const manifestSchema = z.record(z.string(), z.unknown());
   const baseManifest = manifestSchema.parse(JSON.parse(baseText));
   const stagedManifest = manifestSchema.parse(JSON.parse(stagedText));
-  const baseScripts = manifestSchema.parse(baseManifest.scripts);
-  const stagedScripts = manifestSchema.parse(stagedManifest.scripts);
-  const baseComparable = { ...baseManifest, scripts: { ...baseScripts } };
+  const baseComparable = {
+    ...baseManifest,
+    scripts: manifestSchema.parse(baseManifest.scripts)
+  };
   const stagedComparable = {
     ...stagedManifest,
-    scripts: { ...stagedScripts }
+    scripts: manifestSchema.parse(stagedManifest.scripts)
   };
   delete baseComparable.scripts["pre-commit"];
   delete baseComparable.scripts["pre-push"];
@@ -38,20 +39,20 @@ if (files.includes("package.json")) {
 }
 let runAll = false;
 for (const file of files) {
-  if (file.startsWith(".husky/") && /\.(?:[cm]?[jt]sx?)$/u.test(file)) {
-    checks.add("check:types");
+  if (/\.(?:[cm]?[jt]sx?)$/u.test(file)) {
+    checks.add("check:typecheck");
     checks.add("check:ultracite");
-    if (file === ".husky/check-staged.ts") {
-      testFiles.add("tests/plugin.test.ts");
+    if (file.startsWith(".husky/")) {
+      if (file === ".husky/check-staged.ts") {
+        testFiles.add("tests/plugin.test.ts");
+      }
+      continue;
     }
-  } else if (/\.(?:[cm]?[jt]sx?)$/u.test(file)) {
     if (file.endsWith(".test.ts")) {
       testFiles.add(file);
     } else {
       checks.add("check:test");
     }
-    checks.add("check:types");
-    checks.add("check:ultracite");
     if (file === "release/check-issue-forms.ts") {
       checks.add("check:issue-forms");
     }
