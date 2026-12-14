@@ -712,7 +712,16 @@ await test("issue form names must be unique across discovered forms", () => {
 });
 
 await test("plugin version validation accepts matching calendar date releases", () => {
-  for (const version of ["2026.11.27-1", "2026.11.27-12"]) {
+  for (const version of [
+    "2000.2.29-1",
+    "2024.2.29-1",
+    "2026.1.12-12",
+    "2026.9.30-9",
+    "2026.9.30-10",
+    "2026.10.1-1",
+    "2026.12.1-1",
+    "2026.11.27-12"
+  ]) {
     assert.doesNotThrow(() => {
       validatePluginVersions({ manifest: version, marketplace: version });
     }, version);
@@ -721,6 +730,9 @@ await test("plugin version validation accepts matching calendar date releases", 
 
 await test("plugin version validation rejects invalid format, date, sequence, and parity", () => {
   for (const version of [
+    "0999.1.1-1",
+    "2026.01.2-1",
+    "2026.12.01-1",
     "2026.11.27.01",
     "2026.11.27",
     "2026.11.27-01",
@@ -735,16 +747,47 @@ await test("plugin version validation rejects invalid format, date, sequence, an
       version
     );
   }
-  assert.throws(() => {
-    validatePluginVersions({
-      manifest: "2026.02.30-1",
-      marketplace: "2026.02.30-1"
-    });
-  }, /valid date/u);
+  for (const version of [
+    "2100.2.29-1",
+    "2026.2.29-1",
+    "2026.4.31-1",
+    "2026.13.1-1"
+  ]) {
+    assert.throws(
+      () => {
+        validatePluginVersions({ manifest: version, marketplace: version });
+      },
+      /valid date/u,
+      version
+    );
+  }
   assert.throws(() => {
     validatePluginVersions({
       manifest: "2026.11.27-1",
       marketplace: "2026.11.27-2"
     });
   }, /must match/u);
+});
+
+await test("plugin releases advance by calendar date and then daily sequence", () => {
+  for (const [previous, version] of [
+    ["2026.9.9-9", "2026.9.9-10"],
+    ["2026.9.9-10", "2026.9.10-1"],
+    ["2026.9.30-10", "2026.10.1-1"],
+    ["2026.12.1-9007199254740992", "2026.12.1-9007199254740993"]
+  ] as const) {
+    const current = { manifest: version, marketplace: version };
+    assert.doesNotThrow(() => {
+      validatePluginVersions(current, previous);
+    });
+    assert.throws(() => {
+      validatePluginVersions(current, version);
+    }, /newer/u);
+    assert.throws(() => {
+      validatePluginVersions(
+        { manifest: previous, marketplace: previous },
+        version
+      );
+    }, /newer/u);
+  }
 });

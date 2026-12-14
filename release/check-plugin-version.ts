@@ -11,35 +11,54 @@ const marketplace = z
   .object({ plugins: z.tuple([manifest]) })
   .transform(({ plugins: [plugin] }) => plugin);
 
+const parseVersion = (file: string, version: unknown) => {
+  const match =
+    typeof version === "string"
+      ? /^(?<year>[1-9]\d{3})\.(?<month>[1-9]\d?)\.(?<day>[1-9]\d?)-(?<sequence>[1-9]\d*)$/u.exec(
+          version
+        )
+      : null;
+  if (!match?.groups) {
+    throw new Error(
+      `${file} plugin version must use yyyy.M.d-seq format with a positive daily sequence and no leading zeros.`
+    );
+  }
+  const year = Number(match.groups.year);
+  const month = Number(match.groups.month);
+  const day = Number(match.groups.day);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    throw new Error(`${file} plugin version must contain a valid date.`);
+  }
+  return { date: date.getTime(), sequence: BigInt(match.groups.sequence) };
+};
+
 /**
- * Validate calendar release versions and require the same version in every file.
+ * Require matching calendar versions newer than the previous release, if supplied.
  */
 export const validatePluginVersions = (
-  versions: Readonly<Record<string, unknown>>
+  versions: Readonly<Record<string, unknown>>,
+  previousVersion?: string
 ) => {
+  const previous =
+    previousVersion === undefined
+      ? undefined
+      : parseVersion("Previous", previousVersion);
   for (const [file, version] of Object.entries(versions)) {
-    const match =
-      typeof version === "string"
-        ? /^(?<year>\d{4})\.(?<month>\d{2})\.(?<day>\d{2})-[1-9]\d*$/u.exec(
-            version
-          )
-        : null;
-    if (!match?.groups) {
-      throw new Error(`${file} plugin version must use yyyy.MM.dd-seq format.`);
-    }
-    const year = Number(match.groups.year);
-    const month = Number(match.groups.month);
-    const day = Number(match.groups.day);
-    const date = new Date(0);
-    date.setUTCHours(0, 0, 0, 0);
-    date.setUTCFullYear(year, month - 1, day);
+    const current = parseVersion(file, version);
     if (
-      year === 0 ||
-      date.getUTCFullYear() !== year ||
-      date.getUTCMonth() !== month - 1 ||
-      date.getUTCDate() !== day
+      previous &&
+      (current.date < previous.date ||
+        (current.date === previous.date &&
+          current.sequence <= previous.sequence))
     ) {
-      throw new Error(`${file} plugin version must contain a valid date.`);
+      throw new Error(
+        `${file} plugin version must be newer than ${previousVersion}.`
+      );
     }
   }
   if (new Set(Object.values(versions)).size !== 1) {
@@ -67,10 +86,11 @@ if (
             )
           ).version
         ])
-      )
+      ),
+      process.argv[2]
     );
     process.stdout.write(
-      "Host manifest and marketplace plugin versions match the yyyy.MM.dd-seq format.\n"
+      "Host manifest and marketplace plugin versions match the yyyy.M.d-seq format.\n"
     );
   } catch (error) {
     process.stderr.write(
