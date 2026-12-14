@@ -476,16 +476,17 @@ See [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SE
 
 ## Version Updates
 
-Use `yyyy.MM.dd-seq` for the plugin release version, for example `2026.11.27-1`.
-Pad the year, month, and day to four, two, and two digits, respectively.
+Use `yyyy.M.d-seq` for plugin versions and date-based release tags, for example `2026.12.1-1`.
+Use a four-digit year and omit leading zeros from all components to comply with [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Use `1` for the first release of a day and increment the unpadded sequence for each subsequent release that day.
 The npm package version serves executable packaging rather than the host release identifier.
 
 1. Set the same version in `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`.
-2. Run the relevant checks and both `claude plugin validate` commands in [Development](#development).
-3. Inspect the complete diff, confirm version parity, and publish the authorized working branch.
-4. Obtain independent review and merge the ordinary pull request into `main`.
-5. Verify the named upstream `main` branch before updating installed consumers.
+2. Run `pnpm check:plugin-version 2026.12.1-1` with the previous release version to verify that the date or daily sequence increased.
+3. Run the relevant checks and both `claude plugin validate` commands in [Development](#development).
+4. Inspect the complete diff, confirm version parity, and publish the authorized working branch.
+5. Obtain independent review and merge the ordinary pull request into `main`.
+6. Verify the named upstream `main` branch before updating installed consumers.
 
 The Sinon marketplace follows this repository's `main` branch and preserves the `codex-app-server@sinon` install name.
 For Claude Code, update the marketplace before reinstalling the changed source.
