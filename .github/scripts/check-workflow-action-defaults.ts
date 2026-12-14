@@ -68,7 +68,7 @@ const workflowCheckout = z.strictObject({
   uses: z.string(),
   with: stepInputs
 });
-const root = fileURLToPath(new URL("../", import.meta.url));
+const root = fileURLToPath(new URL("../../", import.meta.url));
 const { values: options } = parseArgs({
   options: {
     help: { type: "boolean" },
@@ -606,7 +606,7 @@ const validateWorkflowActionDefaults = (
   return findings;
 };
 
-const metadataFile = "rules/workflow-action-defaults.yaml";
+const metadataFile = ".github/scripts/workflow-action-defaults.yaml";
 const workflowPath = ".github/workflows";
 
 const formatFindings: (

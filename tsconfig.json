@@ -7,5 +7,5 @@
     "noEmit": true
   },
   "exclude": ["dist", "node_modules"],
-  "include": ["**/*", ".husky/**/*"]
+  "include": ["**/*", ".github/scripts/**/*", ".husky/**/*"]
 }
