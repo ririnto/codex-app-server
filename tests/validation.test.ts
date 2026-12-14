@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { execa } from "execa";
 import { z } from "zod";
 
-import { validateIssueForms } from "../release/check-issue-forms.ts";
+import { validateIssueForms } from "../.github/scripts/check-issue-forms.ts";
 import { validatePluginVersions } from "../release/check-plugin-version.ts";
 
 const repositoryRoot = new URL("../", import.meta.url);
@@ -390,13 +390,16 @@ await test("the workflow package check rounds exact G15 midpoints on both sides"
   );
   const directory = temporary.path;
   const workflows = path.join(directory, ".github", "workflows");
-  const rules = path.join(directory, "rules");
+  const scripts = path.join(directory, ".github", "scripts");
   const file = "check.yaml";
   const ref = "./fixture-action";
   const checkoutCommit = "3d3c42e5aac5ba805825da76410c181273ba90b1";
   const args = [...workflowCheck, "--workflows", workflows];
   const options = { cwd: fileURLToPath(repositoryRoot), reject: false };
-  await Promise.all([mkdir(workflows, { recursive: true }), mkdir(rules)]);
+  await Promise.all([
+    mkdir(workflows, { recursive: true }),
+    mkdir(scripts, { recursive: true })
+  ]);
   const workflow = `on: push
 jobs:
   check:
@@ -416,7 +419,7 @@ jobs:
 `;
   await Promise.all([
     writeFile(
-      path.join(rules, "workflow-action-defaults.yaml"),
+      path.join(scripts, "workflow-action-defaults.yaml"),
       `actions/checkout@v7:
   commit: ${checkoutCommit}
   inputs: {}
@@ -486,13 +489,16 @@ await test("the workflow package check compares shared inputs across distinct ap
   );
   const directory = temporary.path;
   const workflows = path.join(directory, ".github", "workflows");
-  const rules = path.join(directory, "rules");
+  const scripts = path.join(directory, ".github", "scripts");
   const first = "example/first@v1";
   const second = "example/second@v1";
-  await Promise.all([mkdir(workflows, { recursive: true }), mkdir(rules)]);
+  await Promise.all([
+    mkdir(workflows, { recursive: true }),
+    mkdir(scripts, { recursive: true })
+  ]);
   await Promise.all([
     writeFile(
-      path.join(rules, "workflow-action-defaults.yaml"),
+      path.join(scripts, "workflow-action-defaults.yaml"),
       `${first}:
   commit: "1111111111111111111111111111111111111111"
   inputs:

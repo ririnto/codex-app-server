@@ -53,13 +53,13 @@ for (const file of files) {
     } else {
       checks.add("check:test");
     }
-    if (file === "release/check-issue-forms.ts") {
+    if (file === ".github/scripts/check-issue-forms.ts") {
       checks.add("check:issue-forms");
     }
     if (file === "release/check-plugin-version.ts") {
       checks.add("check:plugin-version");
     }
-    if (file === "rules/check-workflow-action-defaults.ts") {
+    if (file === ".github/scripts/check-workflow-action-defaults.ts") {
       checks.add("check:workflow-action-defaults");
     }
     if (file === "rules/no-box-drawing.ts") {

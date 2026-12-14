@@ -431,8 +431,9 @@ The plugin adds no dedicated cleanup tools.
 - `.claude-plugin/plugin.json` declares the Claude Code plugin, its skills, and its MCP configuration path.
 - `.mcp.json` registers the stdio MCP server for Claude Code.
 - `.claude-plugin/marketplace.json` declares the Claude Code catalog for installing this repository as its own marketplace.
-- `release/` contains the npm runtime build and repository release-version and issue-form validation.
-- `rules/` contains custom Markdown and workflow validation rules.
+- `release/` contains the npm runtime build and plugin version check.
+- `rules/` contains custom Markdown rules and the TypeScript script check.
+- `.github/scripts/` contains the issue form and workflow checks and their approved action defaults.
 
 ## Development
 
