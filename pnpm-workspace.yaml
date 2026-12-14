@@ -1,5 +1,5 @@
 catalog:
-  "@tsconfig/node24": ^24.0.6
+  "@tsconfig/node-lts": ^24.0.1
   "@types/node": ^24.19.5
   "@types/ws": ^8.18.2
   husky: ^9.1.7
