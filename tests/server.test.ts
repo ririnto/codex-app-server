@@ -3314,13 +3314,20 @@ const monitor = (
 
 const monitorAtStartup = async (
   context: import("node:test").TestContext,
-  { requests, socket, wsServer }: Awaited<ReturnType<typeof socketFixture>>,
+  {
+    requests,
+    socket,
+    wsServer
+  }: Pick<
+    Awaited<ReturnType<typeof socketFixture>>,
+    "requests" | "socket" | "wsServer"
+  >,
   args: string[],
   delayConnection = true
 ) => {
   const startedAt = performance.now();
   const connected = once(wsServer, "connection", {
-    signal: context.signal
+    signal: AbortSignal.any([context.signal, AbortSignal.timeout(10_000)])
   });
   const preload = encodeURIComponent(
     'import { setTimeout } from "node:timers/promises"; await setTimeout(1200);'
@@ -6615,7 +6622,7 @@ const monitorTests = () => {
       ],
       status: "failed"
     };
-    const { connections, socket } = await socketFixture(
+    const startupFixture = await socketFixture(
       t,
       ({ message, reply, connections: targets }) => {
         if (message.method === "initialize") {
@@ -6649,11 +6656,13 @@ const monitorTests = () => {
       },
       { failInitialize: true }
     );
-    const { child, events, exited } = monitor(t, socket, [
-      "--include-initial",
-      "--thread",
-      "watched"
-    ]);
+    const { connections } = startupFixture;
+    const { child, events, exited } = await monitorAtStartup(
+      t,
+      startupFixture,
+      ["--include-initial", "--thread", "watched"],
+      false
+    );
     await t.waitFor(() => {
       assert.equal(events.length, 2);
     });
@@ -6704,7 +6713,7 @@ const monitorTests = () => {
       ],
       status: "completed"
     };
-    const { connections, socket } = await socketFixture(
+    const startupFixture = await socketFixture(
       t,
       ({ message, reply, connections: targets }) => {
         if (message.method === "initialize") {
@@ -6741,11 +6750,13 @@ const monitorTests = () => {
       },
       { failInitialize: true }
     );
-    const { child, events, exited } = monitor(t, socket, [
-      "--include-unnamed",
-      "--thread",
-      "watched"
-    ]);
+    const { connections } = startupFixture;
+    const { child, events, exited } = await monitorAtStartup(
+      t,
+      startupFixture,
+      ["--include-unnamed", "--thread", "watched"],
+      false
+    );
     await t.waitFor(
       () => {
         assert.equal(
@@ -6796,7 +6807,7 @@ const monitorTests = () => {
               : [],
           status: outcome
         };
-        const { connections, socket } = await socketFixture(
+        const startupFixture = await socketFixture(
           t,
           ({ message, reply, connections: targets }) => {
             if (message.method === "initialize") {
@@ -6857,11 +6868,13 @@ const monitorTests = () => {
           },
           { failInitialize: true }
         );
-        const { child, events, exited } = monitor(t, socket, [
-          "--include-initial",
-          "--thread",
-          "*"
-        ]);
+        const { connections } = startupFixture;
+        const { child, events, exited } = await monitorAtStartup(
+          t,
+          startupFixture,
+          ["--include-initial", "--thread", "*"],
+          false
+        );
         await t.waitFor(() => {
           assert.ok(
             events.some(
@@ -6932,7 +6945,7 @@ const monitorTests = () => {
 
   void test("terminal enrichment correlates exact turns and diagnoses missing history without substituting progress or stale finals", async (t) => {
     let missing = false;
-    const { connections, requests, socket } = await socketFixture(
+    const { connections, requests, socket, wsServer } = await socketFixture(
       t,
       ({ message, reply, ws }) => {
         if (message.method === "thread/items/list") {
@@ -6995,11 +7008,12 @@ const monitorTests = () => {
         }
       }
     );
-    const { child, events, exited } = monitor(t, socket, [
-      "--include-unnamed",
-      "--thread",
-      "watched"
-    ]);
+    const { child, events, exited } = await monitorAtStartup(
+      t,
+      { requests, socket, wsServer },
+      ["--include-unnamed", "--thread", "watched"],
+      false
+    );
     await t.waitFor(() => {
       assert.ok(requests.some(({ method }) => method === "thread/read"));
     });
@@ -7066,7 +7080,7 @@ const monitorTests = () => {
     void test(`monitor deadline cancels terminal enrichment during ${phase} and releases both sockets`, async (t) => {
       let metadataReads = 0;
       let stalled = false;
-      const { connections, requests, socket } = await socketFixture(
+      const { connections, requests, socket, wsServer } = await socketFixture(
         t,
         ({ message, reply }) => {
           if (message.method === "thread/read") {
@@ -7086,13 +7100,18 @@ const monitorTests = () => {
           }
         }
       );
-      const { events, exited } = monitor(t, socket, [
-        "--include-unnamed",
-        "--thread",
-        "watched",
-        "--timeout-seconds",
-        "0.6"
-      ]);
+      const { events, exited } = await monitorAtStartup(
+        t,
+        { requests, socket, wsServer },
+        [
+          "--include-unnamed",
+          "--thread",
+          "watched",
+          "--timeout-seconds",
+          "0.6"
+        ],
+        false
+      );
       await t.waitFor(() => {
         assert.ok(requests.some(({ method }) => method === "thread/read"));
       });
@@ -7137,7 +7156,7 @@ const monitorTests = () => {
       items: [],
       status: "completed"
     };
-    const { connections, requests, socket } = await socketFixture(
+    const { connections, requests, socket, wsServer } = await socketFixture(
       t,
       ({ message, reply }) => {
         reply(
@@ -7147,11 +7166,12 @@ const monitorTests = () => {
         );
       }
     );
-    const { child, events, exited } = monitor(t, socket, [
-      "--include-initial",
-      "--thread",
-      "watched"
-    ]);
+    const { child, events, exited } = await monitorAtStartup(
+      t,
+      { requests, socket, wsServer },
+      ["--include-initial", "--thread", "watched"],
+      false
+    );
     await t.waitFor(() => {
       assert.ok(requests.some(({ method }) => method === "thread/read"));
     });
@@ -7200,7 +7220,7 @@ const monitorTests = () => {
 
   void test("monitor keeps unaffected baselines and captures buffered cross-thread startup events", async (t) => {
     let injected = false;
-    const { connections, requests, socket } = await socketFixture(
+    const startupFixture = await socketFixture(
       t,
       ({ message, reply, connections: targets }) => {
         if (message.method === "thread/loaded/list") {
@@ -7236,27 +7256,25 @@ const monitorTests = () => {
         }
       }
     );
-    const { child, events, exited } = monitor(t, socket, [
-      "--include-unnamed",
-      "--include-initial",
-      "--thread",
-      "*"
-    ]);
-    await t.waitFor(() => {
-      assert.ok(
-        requests.some(
-          ({ method, params }) =>
-            method === "thread/read" &&
-            monitorParams.parse(params).threadId === "second"
-        )
-      );
-    });
+    const { connections, requests } = startupFixture;
+    const { child, events, exited } = await monitorAtStartup(
+      t,
+      startupFixture,
+      ["--include-unnamed", "--include-initial", "--thread", "*"]
+    );
     await t.waitFor(() => {
       assert.equal(
         events.filter(({ status }) => status === "active").length,
         2
       );
     });
+    assert.ok(
+      requests.some(
+        ({ method, params }) =>
+          method === "thread/read" &&
+          monitorParams.parse(params).threadId === "second"
+      )
+    );
     const [owner] = connections;
     const fresh = { id: "second-fresh-failure", items: [], status: "failed" };
     owner.send(
@@ -7305,7 +7323,7 @@ const monitorTests = () => {
         let unnamedName: string | null = null;
         let holdUnnamedRead = false;
         let releaseUnnamedRead: (() => void) | undefined;
-        const { connections, requests, socket } = await socketFixture(
+        const { connections, requests, socket, wsServer } = await socketFixture(
           t,
           ({ message, reply }) => {
             if (message.method === "thread/loaded/list") {
@@ -7342,12 +7360,17 @@ const monitorTests = () => {
             }
           }
         );
-        const { child, events, exited } = monitor(t, socket, [
-          ...(includeUnnamed ? ["--include-unnamed"] : []),
-          "--thread",
-          selection === "wildcard" ? "*" : "named",
-          ...(selection === "explicit" ? ["--thread", "unnamed"] : [])
-        ]);
+        const { child, events, exited } = await monitorAtStartup(
+          t,
+          { requests, socket, wsServer },
+          [
+            ...(includeUnnamed ? ["--include-unnamed"] : []),
+            "--thread",
+            selection === "wildcard" ? "*" : "named",
+            ...(selection === "explicit" ? ["--thread", "unnamed"] : [])
+          ],
+          false
+        );
         await t.waitFor(() => {
           assert.equal(
             requests.filter(({ method }) => method === "thread/read").length,
@@ -7501,7 +7524,7 @@ const monitorTests = () => {
   for (const name of [undefined, "   "]) {
     void test(`monitor excludes missing or blank names without reading terminal messages: ${JSON.stringify(name)}`, async (t) => {
       let nameReads = 0;
-      const { connections, requests, socket } = await socketFixture(
+      const { connections, requests, socket, wsServer } = await socketFixture(
         t,
         ({ message, reply }) => {
           if (message.method === "thread/read") {
@@ -7512,10 +7535,12 @@ const monitorTests = () => {
           }
         }
       );
-      const { child, events, exited } = monitor(t, socket, [
-        "--thread",
-        "watched"
-      ]);
+      const { child, events, exited } = await monitorAtStartup(
+        t,
+        { requests, socket, wsServer },
+        ["--thread", "watched"],
+        false
+      );
       await t.waitFor(() => {
         assert.equal(nameReads, 1);
       });
@@ -7553,7 +7578,7 @@ const monitorTests = () => {
         code: "model_not_found",
         message: "Synthetic model failure"
       };
-      const { connections, requests, socket } = await socketFixture(
+      const { connections, requests, socket, wsServer } = await socketFixture(
         t,
         ({ message, reply, ws }) => {
           if (message.method === "thread/read") {
@@ -7578,13 +7603,18 @@ const monitorTests = () => {
           }
         }
       );
-      const { child, events, exited } = monitor(t, socket, [
-        ...(includeUnnamed ? ["--include-unnamed"] : []),
-        "--thread",
-        "watched",
-        "--status",
-        "failed"
-      ]);
+      const { child, events, exited } = await monitorAtStartup(
+        t,
+        { requests, socket, wsServer },
+        [
+          ...(includeUnnamed ? ["--include-unnamed"] : []),
+          "--thread",
+          "watched",
+          "--status",
+          "failed"
+        ],
+        false
+      );
       await t.waitFor(() => {
         assert.equal(nameReads, 1);
       });
