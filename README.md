@@ -461,7 +461,7 @@ The [staged checks](.husky/check-staged.ts) include `pnpm check:ultracite` for b
 
 - `pnpm check:markdownlint-cli2` checks Markdown prose and local links.
   Oxfmt excludes `**/*.md` files.
-- `pnpm check:types` type-checks the project, including code that uses the registry declarations in `lib/types.d.ts` and the native schemas in `lib/native-schema.ts`.
+- `pnpm check:typecheck` type-checks the project, including code that uses the registry declarations in `lib/types.d.ts` and the native schemas in `lib/native-schema.ts`.
   Staging either file also selects `pnpm check:test`.
 - `pnpm check:typescript-scripts` checks `.cjs` and `.mjs` paths, not TypeScript types.
   Record a host-required `.cjs` or `.mjs` path and its reason in `rules/typescript-script-allowlist.json`.

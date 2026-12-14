@@ -24,7 +24,7 @@
     "check:issue-forms": "node release/check-issue-forms.ts",
     "check:plugin-version": "node release/check-plugin-version.ts",
     "check:markdownlint-cli2": "markdownlint-cli2",
-    "check:types": "tsc -p tsconfig.json --noEmit --pretty false",
+    "check:typecheck": "tsc --pretty false",
     "check:typescript-scripts": "node rules/check-typescript-scripts.ts",
     "check:ultracite": "ultracite check",
     "check:workflow-action-defaults": "node rules/check-workflow-action-defaults.ts",

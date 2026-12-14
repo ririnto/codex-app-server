@@ -293,14 +293,13 @@ const call = async (
       isError: z.boolean().optional()
     })
     .parse(await client.callTool({ arguments: args, name }));
-  const value =
-    result.isError === true
-      ? null
-      : z.json().parse(JSON.parse(result.content[0].text));
   return {
     error: result.isError === true,
     text: result.content[0].text,
-    value
+    value:
+      result.isError === true
+        ? null
+        : z.json().parse(JSON.parse(result.content[0].text))
   };
 };
 
