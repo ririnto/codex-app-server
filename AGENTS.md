@@ -38,7 +38,7 @@ Preserve evaluation order, side effects, cost, inferred types, overload selectio
 Preserve exceptions, captured snapshots, resource lifetimes, cancellation, and cleanup semantics.
 Preserve regex behavior, including optional matches, offsets, iteration, and replacement semantics, and refer to captures by name in reads, backreferences, and replacements.
 Prefer a parser or literal operation when it expresses the behavior more clearly.
-Use multiline JSDoc for exported declarations and public members, and keep function bodies free of explanatory inline comments and blank lines.
+Keep function bodies free of explanatory inline comments and blank lines.
 Prefer immutable bindings and preserve exception timing, async ordering, and cleanup semantics.
 
 ## Write guidance
