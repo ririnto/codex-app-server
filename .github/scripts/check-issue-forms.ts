@@ -104,9 +104,6 @@ const validateTextarea = (
   }
 };
 
-/**
- * Validate the repository issue-form fields.
- */
 export const validateIssueForm = (form: unknown, source = "<form>") => {
   const errors: string[] = [];
   const report = (message: string) => errors.push(`${source}: ${message}`);

@@ -51,9 +51,6 @@ const activeTurn = async (
   return { last, thread };
 };
 
-/**
- * Register active-turn steering and interruption tools on the MCP server.
- */
 export const registerTurnTools = (
   server: import("./types.d.ts").ToolRegistry
 ) => {

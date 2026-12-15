@@ -45,9 +45,6 @@ const THREAD_SOURCE_KINDS = [
   "unknown"
 ];
 
-/**
- * Return the role and text of a user or agent message item, or null for other items.
- */
 const messageText = (
   item: z.infer<typeof import("./native-schema.ts").nativeItem>
 ) => {
@@ -66,9 +63,6 @@ const messageText = (
   return message;
 };
 
-/**
- * Register thread inspection and authorized steering tools on the MCP server.
- */
 export const registerThreadTools = (
   server: import("./types.d.ts").ToolRegistry
 ) => {

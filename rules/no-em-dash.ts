@@ -38,7 +38,4 @@ const noEmDash: Rule = {
   tags: ["docs", "prose"]
 };
 
-/**
- * Provide the no-em-dash Markdownlint rule.
- */
 export default noEmDash;

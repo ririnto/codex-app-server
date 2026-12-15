@@ -1,8 +1,5 @@
 import type { z } from "zod";
 
-/**
- * Curated tool registration with native schema-derived arguments.
- */
 export interface ToolRegistry {
   /**
    * Register a tool and validate its arguments before dispatch.
@@ -21,9 +18,6 @@ export interface ToolRegistry {
   ) => void;
 }
 
-/**
- * Registered tool data stored by the MCP server.
- */
 export interface RegisteredTool {
   definition: { name: string } & Record<string, unknown>;
   handler: (

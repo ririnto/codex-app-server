@@ -76,7 +76,4 @@ const noRelativeSkillLinks: Rule = {
   tags: ["docs", "links"]
 };
 
-/**
- * Provide the no-relative-skill-links Markdownlint rule.
- */
 export default noRelativeSkillLinks;

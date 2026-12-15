@@ -37,35 +37,20 @@ const errorMessage = (error: unknown) => {
   return result.success ? result.data.message : "";
 };
 
-/**
- * Detect a method-not-supported rejection for the requested read.
- */
 const methodNotSupported = (error: unknown) =>
   /"code":-32601/u.test(errorMessage(error));
 
-/**
- * Detect a transient rejection for a thread whose rollout file has no content yet.
- */
 const emptyRollout = (error: unknown) =>
   /"code":-32603/u.test(errorMessage(error)) &&
   /"message":"[^]*rollout[^]*is empty/iu.test(errorMessage(error));
 
-/**
- * Detect a transient rejection for a thread whose history is not materialized yet.
- */
 const notMaterialized = (error: unknown) =>
   /"code":-32600/u.test(errorMessage(error)) &&
   /"message":"[^]*not materialized/iu.test(errorMessage(error));
 
-/**
- * Detect a transient turn-read rejection that a later inspection may resolve.
- */
 const transientRead = (error: unknown) =>
   emptyRollout(error) || notMaterialized(error);
 
-/**
- * Determine whether native completion timing establishes a pre-launch turn.
- */
 const historicalTurn = (turn: z.infer<typeof nativeTurn>, startedAt: number) =>
   typeof turn.completedAt === "number" && turn.completedAt < startedAt;
 

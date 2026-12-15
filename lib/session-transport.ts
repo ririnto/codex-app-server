@@ -13,9 +13,6 @@ export class SessionTransport extends StdioServerTransport {
 
   private readonly lifetime = new AbortController();
 
-  /**
-   * Construct the transport with its native resource cleanup callback.
-   */
   constructor(
     cleanup: () => void,
     stdin: import("node:stream").Readable = process.stdin,
@@ -27,18 +24,12 @@ export class SessionTransport extends StdioServerTransport {
     this.stdout = stdout;
   }
 
-  /**
-   * Close the transport and retire resources.
-   */
   async close() {
     this.lifetime.abort(new Error("MCP transport is closed"));
     this.cleanup();
     await super.close();
   }
 
-  /**
-   * Send a framed MCP message.
-   */
   async send(
     message: import("@modelcontextprotocol/sdk/types.js").JSONRPCMessage
   ) {
