@@ -24,9 +24,6 @@ const GOAL_STATUSES = [
   "complete"
 ];
 
-/**
- * Register thread fork, rename, goal, loaded-list, and compaction tools on the MCP server.
- */
 export const registerThreadAdminTools = (
   server: import("./types.d.ts").ToolRegistry
 ) => {

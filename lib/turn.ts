@@ -8,9 +8,6 @@ const startedTurn = z.looseObject({
   turn: z.looseObject({ id: z.string() })
 });
 
-/**
- * Wait for the turn's completion and collect its final agent message until the deadline.
- */
 const awaitTurn = async (
   client: Awaited<ReturnType<typeof import("./connection.ts").openClient>>,
   notifications: AsyncIterable<unknown[]>,

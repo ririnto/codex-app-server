@@ -3,9 +3,6 @@ import path from "node:path";
 import type { Rule } from "markdownlint";
 import { isAlias, isMap, LineCounter, parseDocument, visit } from "yaml";
 
-/**
- * Check the YAML mapping used to load packaged skills without rewriting metadata.
- */
 export default {
   description: "Packaged skills must start with a valid YAML mapping",
   function: ({ name, frontMatterLines }, onError) => {

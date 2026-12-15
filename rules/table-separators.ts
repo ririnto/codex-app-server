@@ -54,7 +54,4 @@ const rule: Rule = {
   tags: ["docs", "tables"]
 };
 
-/**
- * Provide the table separator Markdownlint rule.
- */
 export default rule;

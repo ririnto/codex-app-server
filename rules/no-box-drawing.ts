@@ -1,9 +1,5 @@
 import type { Rule } from "markdownlint";
 
-/**
- * Markdownlint rule detecting and reporting Unicode box drawing characters
- * (U+2500 to U+257F) as violations.
- */
 export default {
   description: "Unicode box drawing characters are not allowed in Markdown",
   function: (params, onError) => {

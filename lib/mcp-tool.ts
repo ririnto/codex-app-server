@@ -13,9 +13,6 @@ const toolResult = CallToolResultSchema.extend({
     .transform((value) => value ?? undefined)
 });
 
-/**
- * Register the configured MCP tool proxy using a temporary ephemeral thread.
- */
 export const registerMcpTool = (
   server: import("./types.d.ts").ToolRegistry
 ) => {

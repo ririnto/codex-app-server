@@ -133,9 +133,6 @@ const CATALOG = {
   ]
 };
 
-/**
- * Start a disposable Unix WebSocket fixture.
- */
 const socketFixture = async (
   context: import("node:test").TestContext,
   handler: (input: {
@@ -279,9 +276,6 @@ if (process.argv[2] === "--version") {
   };
 };
 
-/**
- * Decode an MCP tool's JSON result while preserving the error flag for assertions.
- */
 const call = async (
   client: Client,
   name: string,
@@ -3272,9 +3266,6 @@ const mcpTests = () => {
   });
 };
 
-/**
- * Run the source monitor against the same fixture socket and decode line events.
- */
 const monitor = (
   context: import("node:test").TestContext,
   socket: string,

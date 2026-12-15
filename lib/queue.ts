@@ -460,9 +460,6 @@ export const withThreadWriter =
     return response;
   };
 
-/**
- * Register read-only queue receipts and cancellation of undelivered messages.
- */
 export const registerQueueTools = (
   server: import("./types.d.ts").ToolRegistry
 ) => {

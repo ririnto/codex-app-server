@@ -171,9 +171,6 @@ export const createNativeSessions = (
       commands.clear();
       watches.clear();
     },
-    /**
-     * Dispatch a native request on its connection-scoped lifecycle.
-     */
     request: async (
       method: string,
       params: unknown,

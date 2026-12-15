@@ -9,18 +9,12 @@ export const nativeStatus = z.union([
   z.looseObject({ type: z.string() })
 ]);
 
-/**
- * Native turn item fields consumed by thread inspection.
- */
 export const nativeItem = z.looseObject({
   phase: z.string().nullish(),
   text: z.string().nullish(),
   type: z.string()
 });
 
-/**
- * Native turn fields consumed by inspection and delivery.
- */
 export const nativeTurn = z.looseObject({
   completedAt: z.number().nullish(),
   error: z.looseObject({}).nullish(),
@@ -30,23 +24,14 @@ export const nativeTurn = z.looseObject({
   status: z.string().optional()
 });
 
-/**
- * Native thread fields consumed by thread inspection and delivery.
- */
 export const nativeThread = z.looseObject({
   name: z.string().nullish(),
   status: nativeStatus.nullish(),
   turns: z.array(nativeTurn).nullish()
 });
 
-/**
- * Native thread read response.
- */
 export const threadRead = z.looseObject({ thread: nativeThread });
 
-/**
- * Native notification fields consumed by monitor and turn handling.
- */
 export const nativeNotification = JSONRPCNotificationSchema.omit({
   jsonrpc: true
 })
