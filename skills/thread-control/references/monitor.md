@@ -24,7 +24,7 @@ When explicitly authorized to watch all loaded threads and later broadcasts, the
 NODE_USE_SYSTEM_CA=1 /bin/sh "${CLAUDE_PLUGIN_ROOT}/skills/thread-control/scripts/run-installed.sh" "${CLAUDE_PLUGIN_ROOT}" codex-thread-monitor --thread '*' --status idle --status failed --status systemError --timeout-seconds 1800
 ```
 
-For a custom endpoint, set the same `CODEX_APP_SERVER_SOCKET` or `CODEX_HOME` in the watch environment as in the MCP server environment.
+For a custom endpoint, set `CODEX_APP_SERVER_SOCKET` in the watch command's environment to the exact Unix socket path used by the MCP server.
 The watch starts no daemon, resumes no threads, takes no writer lease, and refuses server-initiated requests.
 
 ## Select watched threads
