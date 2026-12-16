@@ -6,6 +6,7 @@ import {
   chmod,
   mkdtempDisposable,
   readFile,
+  readdir,
   rm,
   writeFile
 } from "node:fs/promises";
@@ -22,11 +23,11 @@ import { promisify } from "node:util";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   LoggingMessageNotificationSchema,
   ToolListChangedNotificationSchema
 } from "@modelcontextprotocol/sdk/types.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { execa } from "execa";
 import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
@@ -268,6 +269,7 @@ if (process.argv[2] === "--version") {
   return {
     client,
     connections,
+    directory,
     generatedFile,
     requests,
     schemaFile,
@@ -428,6 +430,84 @@ await test(
     });
   }
 );
+
+await test("closing stdio during discovery cancels native schema generation", async (t) => {
+  const temporary = await mkdtempDisposable("/tmp/local-mcp-discovery-");
+  const directory = temporary.path;
+  t.after(async () => {
+    await temporary.remove();
+  });
+  const binary = path.join(directory, "fake-codex.mjs");
+  const started = path.join(directory, "started");
+  await writeFile(
+    binary,
+    `#!${process.execPath}
+import { writeFileSync } from "node:fs";
+if (process.argv[2] === "--version") {
+  console.log("fixture-cli 1");
+} else {
+  writeFileSync(${JSON.stringify(started)}, "fixture");
+  setTimeout(() => process.exit(2), 10_000);
+}
+`,
+    { mode: 0o700 }
+  );
+  const child = spawn(process.execPath, [serverPath], {
+    cwd: directory,
+    env: {
+      CODEX_APP_SERVER_SOCKET: path.join(directory, "absent.sock"),
+      CODEX_BIN: binary,
+      CODEX_HOME: directory,
+      HOME: directory,
+      TMPDIR: directory
+    },
+    killSignal: "SIGKILL",
+    timeout: 5000
+  });
+  const exited = once(child, "close");
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill("SIGKILL");
+      await exited;
+    }
+  });
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  child.stdout.setEncoding("utf-8").on("data", (chunk: string) => {
+    stdout.push(chunk);
+  });
+  child.stderr.setEncoding("utf-8").on("data", (chunk: string) => {
+    stderr.push(chunk);
+  });
+  child.stdin.write(
+    `${JSON.stringify({
+      id: 1,
+      jsonrpc: "2.0",
+      method: "server/discover",
+      params: {
+        _meta: {
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": {
+            name: "offline-fixture",
+            version: "1"
+          },
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+        }
+      }
+    })}\n`
+  );
+  await t.waitFor(
+    () => {
+      assert.ok(existsSync(started), stderr.join(""));
+    },
+    { timeout: 3000 }
+  );
+  child.stdin.end();
+  assert.deepEqual(await exited, [0, null], stderr.join(""));
+  assert.equal(stdout.join(""), "");
+  const files = await readdir(directory);
+  assert.deepEqual(files.toSorted(), ["fake-codex.mjs", "started"]);
+});
 
 await test("watch logging respects stdout backpressure and SDK closure releases sockets and drains", async (t) => {
   const { connections, requests, socket } = await socketFixture(
@@ -655,7 +735,12 @@ const mcpTests = () => {
       "node_modules",
       ".bin"
     );
-    const { client, requests } = await fixture(
+    const {
+      client,
+      directory: serverDirectory,
+      requests,
+      socket
+    } = await fixture(
       t,
       ({ message, reply }) => {
         if (message.method === "thread/start") {
@@ -667,7 +752,18 @@ const mcpTests = () => {
         }
       },
       {
-        catalog: CATALOG,
+        catalog: {
+          ...CATALOG,
+          oneOf: [
+            ...CATALOG.oneOf,
+            {
+              properties: {
+                method: { const: "fs/watch" },
+                params: { type: "object" }
+              }
+            }
+          ]
+        },
         executable: path.join(executableDirectory, "codex-app-server")
       }
     );
@@ -700,6 +796,179 @@ const mcpTests = () => {
     });
     assert.deepEqual(native.value, { fixture: "raw" });
     assert.deepEqual(requests.at(-1)?.params, { threadId: "fixture-thread" });
+    await t.test(
+      "serves MCP 2026-07-28 directly over installed stdio",
+      async () => {
+        const child = spawn(
+          path.join(executableDirectory, "codex-app-server"),
+          [],
+          {
+            cwd: serverDirectory,
+            env: {
+              CODEX_APP_SERVER_SOCKET: socket,
+              CODEX_BIN: path.join(serverDirectory, "fake-codex.mjs"),
+              CODEX_HOME: serverDirectory,
+              HOME: serverDirectory,
+              PATH: [path.dirname(process.execPath), "/usr/bin", "/bin"].join(
+                path.delimiter
+              ),
+              TMPDIR: serverDirectory
+            },
+            killSignal: "SIGKILL",
+            stdio: ["pipe", "pipe", "pipe"],
+            timeout: 10_000
+          }
+        );
+        const exited = once(child, "close");
+        const lines = createInterface({ input: child.stdout });
+        const frames = lines[Symbol.asyncIterator]();
+        const stderr: string[] = [];
+        child.stderr.setEncoding("utf-8").on("data", (chunk: string) => {
+          stderr.push(chunk);
+        });
+        let id = 0;
+        const request = async (
+          method: string,
+          params: Record<string, unknown> = {},
+          version = "2026-07-28"
+        ) => {
+          id += 1;
+          child.stdin.write(
+            `${JSON.stringify({
+              id,
+              jsonrpc: "2.0",
+              method,
+              params: {
+                ...params,
+                _meta: {
+                  "io.modelcontextprotocol/clientCapabilities": {},
+                  "io.modelcontextprotocol/clientInfo": {
+                    name: "offline-fixture",
+                    version: "1"
+                  },
+                  "io.modelcontextprotocol/protocolVersion": version
+                }
+              }
+            })}\n`
+          );
+          const frame = await frames.next();
+          assert.equal(frame.done, false, stderr.join(""));
+          const reply = z
+            .object({
+              error: z.unknown().optional(),
+              id: z.number(),
+              jsonrpc: z.literal("2.0"),
+              result: z.unknown().optional()
+            })
+            .parse(JSON.parse(z.string().parse(frame.value)));
+          assert.equal(reply.id, id);
+          assert.notEqual(
+            reply.error === undefined,
+            reply.result === undefined
+          );
+          return reply;
+        };
+        try {
+          const unsupported = await request(
+            "server/discover",
+            {},
+            "1900-01-01"
+          );
+          assert.deepEqual(
+            z
+              .object({
+                code: z.literal(-32_022),
+                data: z.object({
+                  requested: z.string(),
+                  supported: z.array(z.string())
+                })
+              })
+              .parse(unsupported.error).data,
+            {
+              requested: "1900-01-01",
+              supported: ["2026-07-28"]
+            }
+          );
+          const discovered = await request("server/discover");
+          assert.ok(
+            z
+              .object({
+                supportedVersions: z.array(z.string())
+              })
+              .parse(discovered.result)
+              .supportedVersions.includes("2026-07-28")
+          );
+          const listed = await request("tools/list");
+          const names = z
+            .object({ tools: z.array(z.object({ name: z.string() })) })
+            .parse(listed.result).tools;
+          assert.ok(names.some(({ name }) => name === "codex_queue_summary"));
+          const local = await request("tools/call", {
+            arguments: { thread_id: "fixture-thread" },
+            name: "codex_queue_summary"
+          });
+          assert.deepEqual(
+            JSON.parse(
+              z
+                .object({
+                  content: z.tuple([
+                    z.object({ text: z.string(), type: z.literal("text") })
+                  ]),
+                  resultType: z.literal("complete")
+                })
+                .parse(local.result).content[0].text
+            ),
+            {
+              counts: {},
+              exceptions: [],
+              unfinished: []
+            }
+          );
+          const nativeRead = await request("tools/call", {
+            arguments: { threadId: "fixture-thread" },
+            name: "codex_thread_read"
+          });
+          assert.deepEqual(
+            JSON.parse(
+              z
+                .object({
+                  content: z.tuple([
+                    z.object({ text: z.string(), type: z.literal("text") })
+                  ])
+                })
+                .parse(nativeRead.result).content[0].text
+            ),
+            { fixture: "raw" }
+          );
+          const requestCount = requests.length;
+          const refusedWatch = await request("tools/call", {
+            arguments: { path: "/fixture", watchId: "unsupported" },
+            name: "codex_fs_watch"
+          });
+          assert.match(
+            z
+              .object({
+                content: z.tuple([z.object({ text: z.string() })]),
+                isError: z.literal(true)
+              })
+              .parse(refusedWatch.result).content[0].text,
+            /legacy MCP connection/u
+          );
+          assert.equal(requests.length, requestCount);
+          child.stdin.end();
+          const end = await frames.next();
+          assert.equal(end.done, true);
+          assert.deepEqual(await exited, [0, null], stderr.join(""));
+          assert.deepEqual(stderr, []);
+        } finally {
+          lines.close();
+          if (child.exitCode === null && child.signalCode === null) {
+            child.kill("SIGKILL");
+            await exited;
+          }
+        }
+      }
+    );
     const monitorFixture = await socketFixture(t, ({ message, reply }) => {
       reply(
         message.method === "thread/read"

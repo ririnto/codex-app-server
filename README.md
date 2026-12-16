@@ -313,6 +313,7 @@ MCP cancellation prevents pending dispatch after preparation and closes owned im
 - A filesystem watch keeps its connection until native unwatch, socket loss, or MCP transport closure.
 
 Watch changes arrive as MCP logging notifications without retained history.
+Filesystem watches require legacy MCP because [MCP 2026-07-28 limits logging notifications to the current request](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/logging#requesting-log-messages).
 Intake follows stdout backpressure.
 Closing the MCP transport cancels pending writes and releases owned sockets.
 
