@@ -53,14 +53,18 @@ const rewriteReference = (key: string, value: unknown) =>
     ? value.replace("#/definitions/", "#/$defs/")
     : value;
 
-const generate = async (binary: string, version: string) => {
+const generate = async (
+  binary: string,
+  version: string,
+  signal: AbortSignal
+) => {
   const directory = await mkdtemp(path.join(tmpdir(), "local-codex-schema-"));
   let result;
   try {
     await execa(
       binary,
       ["app-server", "generate-json-schema", "--out", directory],
-      { timeout: 30_000 }
+      { cancelSignal: signal, timeout: 30_000 }
     );
     const hash = createHash("sha256");
     const protocols = await Promise.all(
@@ -117,13 +121,22 @@ const generate = async (binary: string, version: string) => {
  * Share concurrent native schema generations and cache successful results by executable and version.
  * Explicit discovery refreshes regenerate to detect schema changes within the same CLI version.
  */
-export const loadProtocol = async ({ refresh = false } = {}) => {
+export const loadProtocol = async ({
+  refresh = false,
+  signal
+}: {
+  refresh?: boolean;
+  signal: AbortSignal;
+}) => {
   const configuredBinary = process.env.CODEX_BIN;
   const binary =
     configuredBinary === undefined || configuredBinary === ""
       ? "codex"
       : configuredBinary;
-  const { stdout } = await execa(binary, ["--version"], { timeout: 30_000 });
+  const { stdout } = await execa(binary, ["--version"], {
+    cancelSignal: signal,
+    timeout: 30_000
+  });
   const version = stdout.trim();
   if (!version) {
     throw new Error("Codex returned an empty version");
@@ -133,7 +146,7 @@ export const loadProtocol = async ({ refresh = false } = {}) => {
     return cached.value;
   }
   if (pending?.key !== key) {
-    pending = { key, promise: generate(binary, version) };
+    pending = { key, promise: generate(binary, version, signal) };
   }
   const current = pending;
   let result;
@@ -262,8 +275,12 @@ export const parameterSchema = (params: unknown, required = true) => {
  * Validate a native client request without changing or stripping its parameters.
  * Refuse other protocol directions and unknown methods before connecting.
  */
-export const validateRequest = async (method: string, params: unknown) => {
-  const { protocols, validators } = await loadProtocol();
+export const validateRequest = async (
+  method: string,
+  params: unknown,
+  signal: AbortSignal
+) => {
+  const { protocols, validators } = await loadProtocol({ signal });
   const entry = protocols.clientRequest.find((item) => item.method === method);
   if (!entry) {
     throw new Error(`Not a native ClientRequest method: ${method}`);

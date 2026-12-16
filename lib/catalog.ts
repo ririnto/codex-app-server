@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { isSpecType } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
 import { refusal, USAGE_METHODS } from "#lib/policy";
@@ -51,7 +52,8 @@ export const deriveTools = (
   reserved: Set<string>,
   request: ReturnType<
     typeof import("./native-session.ts").createNativeSessions
-  >["request"]
+  >["request"],
+  { modern, signal }: { modern: boolean; signal: AbortSignal }
 ) => {
   const names = new Set(reserved);
   return protocol.protocols.clientRequest.map((entry) => {
@@ -61,7 +63,7 @@ export const deriveTools = (
     }
     names.add(name);
     const readOnly = READ_ONLY_METHODS.has(entry.method);
-    const reason = refusal(entry.method);
+    const reason = refusal(entry.method, modern);
     const { inputSchema, wrapped } = parameterSchema(
       entry.params,
       entry.request.required?.includes("params") ?? false
@@ -99,13 +101,16 @@ export const deriveTools = (
             ? "Connection-scoped process IDs belong to the pending command/exec call; use follow-up tools concurrently. Streamed outputDelta notifications are included in its final result. "
             : ""
         }${
-          ["fs/watch", "fs/unwatch"].includes(entry.method)
+          reason === null && ["fs/watch", "fs/unwatch"].includes(entry.method)
             ? "Watch connections persist until fs/unwatch or MCP closure; fs/changed events use standard MCP logging. "
             : ""
         }`,
       inputSchema,
       name
     };
+    if (!isSpecType.Tool(definition)) {
+      throw new TypeError(`Invalid MCP tool definition: ${name}`);
+    }
     return {
       definition,
       handler: async (
@@ -129,7 +134,7 @@ export const deriveTools = (
           if (entry.params) {
             params = wrapped ? args.params : args;
           }
-          await validateRequest(entry.method, params);
+          await validateRequest(entry.method, params, signal);
           extra?.signal.throwIfAborted();
           result = await request(entry.method, params, extra);
         }
@@ -146,10 +151,11 @@ export const deriveTools = (
  */
 export const registerCatalogTools = async (
   registry: import("./types.d.ts").Registry,
-  server: import("@modelcontextprotocol/sdk/server/mcp.js").McpServer["server"],
+  server: import("@modelcontextprotocol/server").McpServer["server"],
   request: ReturnType<
     typeof import("./native-session.ts").createNativeSessions
-  >["request"]
+  >["request"],
+  { modern, signal }: { modern: boolean; signal: AbortSignal }
 ) => {
   const reserved = new Set([...registry.keys(), "codex_methods"]);
   let current:
@@ -166,7 +172,7 @@ export const registerCatalogTools = async (
     }
     pending = (async () => {
       try {
-        const protocol = await loadProtocol({ refresh: regenerate });
+        const protocol = await loadProtocol({ refresh: regenerate, signal });
         refreshError = undefined;
         if (
           current?.version === protocol.version &&
@@ -174,7 +180,10 @@ export const registerCatalogTools = async (
         ) {
           return;
         }
-        const tools = deriveTools(protocol, reserved, request);
+        const tools = deriveTools(protocol, reserved, request, {
+          modern,
+          signal
+        });
         for (const tool of current?.tools ?? []) {
           registry.delete(tool.definition.name);
         }
@@ -182,7 +191,7 @@ export const registerCatalogTools = async (
           registry.set(tool.definition.name, tool);
         }
         current = { ...protocol, tools };
-        if (server.getClientCapabilities()) {
+        if (server.transport !== undefined) {
           await server.sendToolListChanged();
         }
       } catch (error) {
@@ -190,9 +199,11 @@ export const registerCatalogTools = async (
           error instanceof Error
             ? error
             : new Error("Native catalog refresh failed");
-        console.error(
-          `codex-app-server: native catalog refresh failed: ${refreshError.message}`
-        );
+        if (!signal.aborted) {
+          console.error(
+            `codex-app-server: native catalog refresh failed: ${refreshError.message}`
+          );
+        }
       }
     })();
     try {
@@ -276,8 +287,9 @@ export const registerCatalogTools = async (
                     kind === "clientRequest"
                       ? toolName(entry.method, reserved)
                       : "discovery_only",
-                  ...(kind === "clientRequest" && refusal(entry.method) !== null
-                    ? { refusal: refusal(entry.method) }
+                  ...(kind === "clientRequest" &&
+                  refusal(entry.method, modern) !== null
+                    ? { refusal: refusal(entry.method, modern) }
                     : {})
                 })),
               null,

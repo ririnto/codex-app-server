@@ -19,7 +19,7 @@ export interface ToolRegistry {
 }
 
 export interface RegisteredTool {
-  definition: { name: string } & Record<string, unknown>;
+  definition: import("@modelcontextprotocol/server").Tool;
   handler: (
     args: Record<string, unknown>,
     extra: { signal: AbortSignal }
