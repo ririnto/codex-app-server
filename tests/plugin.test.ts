@@ -85,8 +85,13 @@ await test("MCP and monitor launch commands preserve both installed and package 
   const workspace = workspaceSchema.parse(
     yamlParser(await readFile(path.join(root, "pnpm-workspace.yaml"), "utf-8"))
   );
-  const [claudeConfig, monitor, readme, skill] = await Promise.all([
-    readJson(root, ".mcp.json", mcpSchema),
+  const [manifest, defaultMcp, monitor, readme, skill] = await Promise.all([
+    readJson(
+      root,
+      ".claude-plugin/plugin.json",
+      z.object({ mcpServers: z.literal("./mcp.json") })
+    ),
+    readFile(path.join(root, ".mcp.json"), "utf-8"),
     readJson(
       root,
       "skills/thread-control/assets/monitor.json",
@@ -98,7 +103,14 @@ await test("MCP and monitor launch commands preserve both installed and package 
       "utf-8"
     )
   ]);
-  const claude = claudeConfig.mcpServers["codex-app-server"];
+  const declaredMcp = await readFile(
+    path.join(root, manifest.mcpServers),
+    "utf-8"
+  );
+  assert.equal(declaredMcp, defaultMcp);
+  const claude = mcpSchema.parse(JSON.parse(declaredMcp)).mcpServers[
+    "codex-app-server"
+  ];
   const shellExample =
     /^```sh\n(?<command>NODE_USE_SYSTEM_CA=1 [^\n]+)\n```$/gmu;
   const [claudeExample, monitorExample] = readme.matchAll(shellExample);

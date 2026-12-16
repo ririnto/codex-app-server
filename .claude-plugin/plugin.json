@@ -6,7 +6,7 @@
     "name": "ririnto"
   },
   "license": "MIT",
-  "mcpServers": "./.mcp.json",
+  "mcpServers": "./mcp.json",
   "skills": "./skills",
   "homepage": "https://github.com/ririnto/codex-app-server",
   "repository": "https://github.com/ririnto/codex-app-server",

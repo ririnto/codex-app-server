@@ -1,0 +1,15 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "codex-app-server": {
+      "type": "stdio",
+      "command": "/bin/sh",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/skills/thread-control/scripts/run-installed.sh",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "codex-app-server"
+      ],
+      "env": { "NODE_USE_SYSTEM_CA": "1" }
+    }
+  }
+}
