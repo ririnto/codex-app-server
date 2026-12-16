@@ -613,9 +613,19 @@ const mcpTests = () => {
     const packArgs = ["pack", "--json", "--pack-destination", directory];
     const { stdout } = await execa(
       "npm",
-      existsSync(new URL("../node_modules/.bin/husky", import.meta.url))
+      ["husky", "run-s"].every((name) =>
+        existsSync(new URL(`../node_modules/.bin/${name}`, import.meta.url))
+      )
         ? packArgs
-        : ["exec", "--yes", "--package=husky@^9.1.7", "--", "npm", ...packArgs],
+        : [
+            "exec",
+            "--yes",
+            "--package=husky@^9.1.7",
+            "--package=npm-run-all2@^9.1.0",
+            "--",
+            "npm",
+            ...packArgs
+          ],
       { cwd: path.dirname(serverPath) }
     );
     const [packed] = z

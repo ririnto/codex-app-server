@@ -33,7 +33,8 @@
     "fix:ultracite": "ultracite fix",
     "pre-commit": "node .husky/check-staged.ts",
     "pre-push": "run-p check:*",
-    "prepare": "husky >&2 && npm run build >&2"
+    "prepare": "run-s --npm-path npm prepare:husky \"build {@}\" -- >&2",
+    "prepare:husky": "husky"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
