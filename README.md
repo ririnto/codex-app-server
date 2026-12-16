@@ -81,16 +81,16 @@ NODE_USE_SYSTEM_CA=1 /bin/sh "${CLAUDE_PLUGIN_ROOT}/skills/thread-control/script
 
 `codex_mcp_tool` starts its ephemeral thread in the working directory Claude Code supplies to the server.
 The launcher runs `codex-app-server` from `PATH` when available.
-Otherwise, an outer npm command supplies Husky while an inner npm command packs the local package.
-The local package's `prepare` lifecycle builds the JavaScript runtime in `dist/` before the inner command installs its execution-cache packages.
+Otherwise, the outer [`npm exec`](https://docs.npmjs.com/cli/v11/commands/npm-exec) supplies Husky and `npm-run-all2` while the inner command packs the local package.
+During `prepare`, [`run-s`](https://github.com/bcomnes/npm-run-all2/blob/master/docs/run-s.md) runs Husky to configure Git hooks, then builds the JavaScript runtime in `dist/`.
+The script redirects both commands' output to stderr to keep stdout clear for protocol messages.
 The generated `dist/package.json` resolves the same internal imports to JavaScript that the source package resolves to TypeScript.
 Change direct checkout launchers from `node server.mjs` or `node monitor.mjs` to `node server.ts` or `node monitor.ts`.
 Change direct installed-file launchers to `dist/server.js` or `dist/monitor.js`, or use the matching npm executable.
-The outer package provides Husky without a contributor install.
 The build uses Node.js 24 type stripping and needs no compiler or runtime dependencies.
 The inner npm command installs a copy of the local package and its declared dependencies into its execution cache.
 The `--install-links` option installs file dependencies as packages instead of symlinking them.
-Husky only configures repository hooks during preparation and is not a plugin runtime dependency.
+Husky and `npm-run-all2` are development dependencies.
 The copied server resolves dependencies there, without requiring repository-local `node_modules` or a preparatory install.
 The standalone npm manifest uses npm-compatible dependency versions and requires no pnpm workspace catalog at runtime.
 The npm fallback requires registry access unless the dependencies are already cached.

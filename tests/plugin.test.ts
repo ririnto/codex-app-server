@@ -33,7 +33,7 @@ const mcpSchema = z.looseObject({
   )
 });
 const workspaceSchema = z.looseObject({
-  catalog: z.looseObject({ husky: z.string() })
+  catalog: z.looseObject({ husky: z.string(), "npm-run-all2": z.string() })
 });
 const readJson = async <S extends z.ZodType>(
   directory: string,
@@ -175,6 +175,7 @@ await test("MCP and monitor launch commands preserve both installed and package 
                         "exec",
                         "--yes",
                         `--package=husky@${workspace.catalog.husky}`,
+                        `--package=npm-run-all2@${workspace.catalog["npm-run-all2"]}`,
                         "--",
                         "npm",
                         "exec",
