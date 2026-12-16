@@ -6,7 +6,7 @@ body:
     attributes:
       label: Problem
       description: >-
-        Describe the defect and its effect on the reader or host. Link related issues or pull requests.
+        Describe the defect and how it affects the reader or host. Link related issues or pull requests.
     validations:
       required: true
   - type: textarea
@@ -14,7 +14,7 @@ body:
     attributes:
       label: Evidence
       description: >-
-        Provide reproduction steps, expected behavior, and observed behavior. For host-specific defects, include the host and relevant tool versions. Remove credentials and private environment details.
+        Give steps to reproduce the problem and compare the expected and observed results. Include the host and relevant CLI versions for host-specific failures. Remove credentials and private environment details.
     validations:
       required: true
   - type: textarea
@@ -22,7 +22,7 @@ body:
     attributes:
       label: Scope
       description: >-
-        Identify affected documents, instructions, or runtime paths. State the boundaries the fix must preserve.
+        Name the affected documents, instructions, or runtime paths. Identify the behavior and safety boundaries the fix must preserve.
     validations:
       required: true
   - type: textarea
@@ -30,13 +30,13 @@ body:
     attributes:
       label: Acceptance
       description: >-
-        Describe the observable result and checks that establish completion. Distinguish source checks from host execution and model behavior.
+        Describe the result that would resolve the problem and how to verify it. Distinguish source checks from host execution and model behavior.
     validations:
       required: true
   - type: textarea
     id: ownership_next_action
     attributes:
-      label: Ownership And Next Action
-      description: Name the owner and the next bounded action.
+      label: Ownership and next action
+      description: Name the owner and the next action.
     validations:
       required: true

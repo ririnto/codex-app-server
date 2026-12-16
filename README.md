@@ -13,7 +13,7 @@ metadata:
     npm install-links:
       url: https://docs.npmjs.com/cli/v11/using-npm/config#install-links
     MCP TypeScript SDK:
-      version: 1.32.1
+      version: 1.32.2
       url: https://github.com/modelcontextprotocol/typescript-sdk/tree/v1.x
     Node.js system certificates:
       url: https://nodejs.org/docs/latest-v24.x/api/cli.html#node_use_system_ca1
@@ -28,159 +28,184 @@ metadata:
 
 # Codex App-Server
 
-This plugin exposes the running Codex app-server through guarded stdio MCP tools and an installed-version method catalog.
-The packaged `thread-control` skill provides the authorized thread workflow and native monitor setup.
-Server instructions and tool descriptions preserve safety notes at the point of each call.
+Use this Claude Code plugin to inspect Codex threads, deliver authorized messages, and watch for completion through an existing [Codex app-server](https://developers.openai.com/codex/app-server/).
+The plugin connects to the daemon's Unix control socket.
+It never starts a daemon.
 
-Install `codex-app-server` from the Sinon marketplace in Claude Code:
+## Install in Claude Code
+
+Use a platform with Unix sockets, npm, and the [supported Node.js version](package.json).
+Install the Codex CLI that matches the running daemon.
+Before installing, review the [socket and executable trust boundary](SECURITY.md#runtime-boundary).
+
+Install from only one marketplace at a time.
+Both install names register the same MCP server and [thread-control skill](skills/thread-control/SKILL.md).
+
+### Sinon marketplace
 
 ```sh
 claude plugin marketplace add ririnto/sinon
 claude plugin install codex-app-server@sinon
 ```
 
-Alternatively, use this repository's Claude Code marketplace.
-Claude Code fetches the plugin from GitHub even when you add the marketplace from a local checkout:
+### This repository's marketplace
 
 ```sh
 claude plugin marketplace add ririnto/codex-app-server
 claude plugin install codex-app-server@codex-app-server
 ```
 
-The plugin name stays `codex-app-server` in both marketplaces, and only the marketplace suffix separates the two install names.
-Both installs provide the same MCP server, so keep one `codex-app-server` installation at a time.
+Even if you add a local checkout as a marketplace, the [catalog](.claude-plugin/marketplace.json) fetches the plugin from GitHub.
+
+### Verify the installation
+
+Start a new Claude Code session or reload plugins.
+Run `claude plugin details` with the qualified name you installed.
+Check for one `codex-app-server` MCP server and the `thread-control` skill.
+Use `codex_methods` to check CLI discovery without opening the daemon socket.
+For an authorized connection check, use `codex_threads` and inspect the target with `codex_tail`.
 
 ## Runtime
 
-Use Node.js 24.22.3 or newer on the 24.x line, npm, and a platform supporting Unix sockets.
-The Codex app-server daemon must already be running with its Unix control socket available.
-The plugin starts no daemon.
-Authorized messages can wait in a process-local queue for the active turn to end.
+### Choose the socket and CLI
 
-Each tool call connects to `CODEX_APP_SERVER_SOCKET` when set.
-Otherwise, it uses `app-server-control/app-server-control.sock` under `CODEX_HOME`, defaulting to `~/.codex`.
-Inspection and immediate calls initialize their own connection and close it after the result.
-Native commands retain their connection while execution is pending, allowing concurrent write, resize, and terminate tools for that process ID.
-For `command/exec`, the app-server applies its default timeout, an explicit `timeoutMs`, or `disableTimeout` as requested.
-Other native requests keep the client's five-minute deadline.
-Streamed command output is returned as native `command/exec/outputDelta` entries in the final result's `notifications` array.
-Filesystem watches keep their connections until native unwatch, socket loss, or MCP transport closure.
-Watch changes use standard MCP logging notifications without retaining event history.
-Native watch intake follows stdout backpressure, and transport closure cancels pending writes and retires owned sockets.
-MCP cancellation prevents dispatch after preparation and closes owned immediate or command connections.
-Queued delivery keeps a separate connection until its batch ends, is cancelled, expires, or loses the socket.
-The runtime keeps the existing MCP SDK v1 API.
-Upstream maintains v1 for bug fixes and security updates for at least six months after the July 27, 2026 v2 release.
-Server-initiated requests, including approval requests, receive a refusal from this client.
+Set `CODEX_APP_SERVER_SOCKET` to the daemon's control socket if it uses a custom path.
+Otherwise the plugin looks for `app-server-control/app-server-control.sock` under `CODEX_HOME`, which defaults to `~/.codex`.
+If discovery fails, check that `codex` on `PATH` matches the selected daemon or set `CODEX_BIN` to the matching executable.
+A successful schema lookup alone does not establish socket access.
 
-Claude Code expands `CLAUDE_PLUGIN_ROOT` to the installed plugin root and launches:
+### Check the launcher
+
+[Claude Code](https://code.claude.com/docs/en/plugins/manifest-reference#mcpservers) expands `CLAUDE_PLUGIN_ROOT` in the [MCP configuration](.mcp.json).
+The equivalent launch command is useful for checking the resolved path.
 
 ```sh
 NODE_USE_SYSTEM_CA=1 /bin/sh "${CLAUDE_PLUGIN_ROOT}/skills/thread-control/scripts/run-installed.sh" "${CLAUDE_PLUGIN_ROOT}" codex-app-server
 ```
 
-`codex_mcp_tool` starts its ephemeral thread in the working directory Claude Code supplies to the server.
-The launcher runs `codex-app-server` from `PATH` when available.
-Otherwise, the outer [`npm exec`](https://docs.npmjs.com/cli/v11/commands/npm-exec) supplies Husky and `npm-run-all2` while the inner command packs the local package.
-During `prepare`, [`run-s`](https://github.com/bcomnes/npm-run-all2/blob/master/docs/run-s.md) runs Husky to configure Git hooks, then builds the JavaScript runtime in `dist/`.
-The script redirects both commands' output to stderr to keep stdout clear for protocol messages.
-The generated `dist/package.json` resolves the same internal imports to JavaScript that the source package resolves to TypeScript.
-Change direct checkout launchers from `node server.mjs` or `node monitor.mjs` to `node server.ts` or `node monitor.ts`.
-Change direct installed-file launchers to `dist/server.js` or `dist/monitor.js`, or use the matching npm executable.
-The build uses Node.js 24 type stripping and needs no compiler or runtime dependencies.
-The inner npm command installs a copy of the local package and its declared dependencies into its execution cache.
-The `--install-links` option installs file dependencies as packages instead of symlinking them.
-Husky and `npm-run-all2` are development dependencies.
-The copied server resolves dependencies there, without requiring repository-local `node_modules` or a preparatory install.
-The standalone npm manifest uses npm-compatible dependency versions and requires no pnpm workspace catalog at runtime.
-The npm fallback requires registry access unless the dependencies are already cached.
-`NODE_USE_SYSTEM_CA=1` enables Node.js system certificates alongside bundled certificates.
+The [launcher](skills/thread-control/scripts/run-installed.sh) prefers the matching executable on `PATH`.
+Check which executable the host resolves if an update appears to have no effect.
+[`NODE_USE_SYSTEM_CA=1`](https://nodejs.org/docs/latest-v24.x/api/cli.html#node_use_system_ca1) adds system certificates to Node.js's bundled certificates.
+
+If the executable is absent, [`npm exec`](https://docs.npmjs.com/cli/v11/commands/npm-exec) supplies Husky and `npm-run-all2` for the local package's `prepare` script.
+[`run-s`](https://github.com/bcomnes/npm-run-all2/blob/master/docs/run-s.md) runs Husky before building the runtime in `dist/`.
+Both commands send output to stderr so stdout carries only protocol traffic.
+The inner npm command uses [`--install-links`](https://docs.npmjs.com/cli/v11/using-npm/config#install-links) to install a copy with its runtime dependencies in the npm cache.
+This path needs registry access unless the dependencies are cached.
+It requires neither a prior checkout install nor a pnpm workspace.
+
+For a direct checkout launcher, replace `node server.mjs` or `node monitor.mjs` with `node server.ts` or `node monitor.ts`.
+For an installed package, use the executables or `dist/server.js` and `dist/monitor.js`.
 
 ## Components
 
-| Tool | Operation |
+Use the curated tools for thread operations.
+For an unfamiliar native method, [inspect its installed schema](#installed-version-catalog) before calling it.
+
+| Task | Tool |
 | --- | --- |
-| `codex_threads` | List stored, non-archived threads using state metadata without rollout repair. |
-| `codex_tail` | Read trailing messages with each turn's ID and status without resuming the thread. |
-| `codex_start` | Create a thread and optionally name it or send its first turn. |
-| `codex_send` | Start an idle thread turn or queue text until active work ends. |
-| `codex_steer` | Queue text by default or explicitly steer a supported active turn with its expected turn ID. |
-| `codex_queue_summary` | Read counts, unfinished receipts, and exceptions without contacting the daemon. |
-| `codex_queue` | Inspect queue delivery receipts or cancel undelivered messages. |
-| `codex_interrupt` | Read the active turn and interrupt it by ID. |
-| `codex_fork` | Copy a thread's history into a new thread without starting a turn. |
-| `codex_rename` | Set a thread's display name. |
-| `codex_goal` | Read, set, or clear a thread's goal. |
-| `codex_loaded` | List a page of thread IDs loaded in daemon memory. |
-| `codex_compact` | Request context compaction without waiting for completion. |
-| `codex_mcp_tool` | Call a configured MCP tool inside a temporary ephemeral thread. |
-| `codex_methods` | Refresh native tools and discover installed-version methods and parameter schemas. |
-| `codex_<method>` | Send one native ClientRequest with its generated parameter schema, or return its safety refusal. |
+| Find a stored, non-archived thread without repairing rollout metadata. | `codex_threads` |
+| Read recent messages, turn IDs, and status without resuming a thread. | `codex_tail` |
+| List a page of thread IDs in daemon memory. | `codex_loaded` |
+| Create a thread with an optional name or first turn. | `codex_start` |
+| Copy history into a new thread without starting a turn. | `codex_fork` |
+| Start a fresh turn or queue text while the thread is busy. | `codex_send` |
+| Queue text by default or steer a supported active turn explicitly. | `codex_steer` |
+| Inspect local delivery counts and exceptions. | `codex_queue_summary` |
+| Inspect receipts or cancel undelivered messages. | `codex_queue` |
+| Interrupt the inspected active turn by ID. | `codex_interrupt` |
+| Change the display name. | `codex_rename` |
+| Read, set, or clear a goal. | `codex_goal` |
+| Request compaction without waiting for completion. | `codex_compact` |
+| Call a configured MCP tool in an ephemeral thread. | `codex_mcp_tool` |
+| Refresh native tools and inspect their parameter schemas. | `codex_methods` |
+| Submit a native request subject to the method policy. | `codex_<method>` |
 
-`codex_steer` and `codex_interrupt` refuse when the last turn is not `inProgress`.
-They read the turn ID themselves.
-The daemon checks `expectedTurnId` for explicit steering, preventing a stale read from steering a replacement turn.
-Native `turn/start` can steer an active turn, so `codex_send` now checks status before choosing a fresh turn or a queue.
-Native `turn/interrupt` submits the cancellation operation with the inspected active turn ID.
-The plugin does not send provider WebSocket messages directly.
+`codex_mcp_tool` uses the working directory Claude Code supplies to the server.
+Authorize the selected tool and arguments before calling it because it can write.
 
-## Running Threads And Queues
+## Running threads and queues
 
-`codex_send` queues active-thread text without sending `turn/start` or `turn/steer` to the active turn.
-`codex_steer` defaults to `mode: "queue"` for the same reason.
-A queued result contains `status: "queued"`, a message ID, a thread ID, and a reason.
-Cancelling a send or queued steer before its receipt returns removes that operation's undelivered text, including during queue initialization, resume, and delivery preparation.
-Previously acknowledged messages remain queued, and a turn whose start was already dispatched is not interrupted or retried.
-Queued delivery resumes the thread to receive completion notifications and rechecks its last turn before each fresh `turn/start`.
-Messages deliver in insertion order, waiting for each delivered turn to end before starting the next message.
-Completion notifications are buffered through the delivery request, including completion before its response arrives.
-A replacement active turn keeps the queue waiting.
+A mutation requires a direct human instruction or an assigned contract covering the thread and operation.
+Read the latest turn first and keep one writer per thread across hosts.
+On an active-writer error, let the owner release the thread.
+Never remove writer locks or force a second writer.
 
-Use `mode: "steer"` only after verifying provider support for active input.
-Accepted input returns `status: "steered"`, which acknowledges app-server acceptance rather than turn completion.
-A known `unsupported websocket request type: response.interrupt` error in thread history selects the queue even in explicit steering mode.
-The process also remembers refusals from steering or interruption responses for up to 128 thread IDs.
-A new refusal refreshes its ID, and exceeding the limit evicts the oldest remembered ID.
-An evicted ID may be steered again unless its thread history still contains the refusal.
-An unsupported or ambiguous steering response returns `status: "refused"` without retrying or resending its text.
-Provider errors can arrive after steering acceptance, so inspect the thread afterward when using explicit steering.
-Native interruption returns `status: "interrupted"` on acknowledgment or `status: "refused"` with its failure reason.
+### Choose how to send
 
-Call `codex_queue_summary` with the authorized `thread_id` to inspect the latest batch retained by this MCP process.
-The summary omits message text, thread and turn IDs, and raw errors.
+- For a fresh turn on an idle thread, use `codex_send`.
+- To add text to an active turn, verify provider support and use `codex_steer` with `mode: "steer"`.
+- To wait for a fresh turn, use the queue only when the [delivery workflow](skills/thread-control/SKILL.md#read-steer-and-verify-delivery) permits it.
+- To interrupt authorized work, verify provider support before using `codex_interrupt`.
 
-- `counts` lists only observed states, including completed turns.
-- `unfinished` lists receipt IDs in queue order with status `queued`, `delivering`, `started`, or `unconfirmed`.
-  Queued entries include `waitingMs` since enqueue.
-- `exceptions` lists refused, failed, or interrupted receipts with a reason code.
+`codex_send` queues text when it cannot establish that the thread is idle or an existing queue owns delivery.
+Native `turn/start` can steer an active turn and has no idle-only precondition.
+The plugin serializes its own writes per thread, but other hosts must coordinate with the writer.
 
-An empty summary means the process has no matching receipts.
-If a start acknowledgment was lost, the summary shows `unconfirmed` even though the detailed receipt says `refused`.
-Check the thread tail before considering another send.
-A rejected start appears as `refused` with `startRejected`, while `failed` requires an observed failed turn.
+`codex_steer` and `codex_interrupt` read the last turn ID and require `inProgress`.
+Explicit steering sends `expectedTurnId` so a replacement turn cannot receive stale input.
+Interruption sends the inspected ID to `turn/interrupt`.
+The plugin sends no provider WebSocket messages directly.
 
-Use `codex_queue` with the thread ID for detailed receipts.
-Receipts distinguish queued, delivering, started, completed, failed, interrupted, and refused messages, without returning queued text.
-Use `action: "cancel"` to refuse undelivered messages and close the queue connection.
-Cancellation does not interrupt a turn already started.
-An interrupted socket makes any in-flight delivery unconfirmed and is never retried automatically.
-Writer errors stop the remaining batch without deleting locks, forcing another writer, or repeating a write.
-Queues expire after 30 minutes, accept up to 32 pending messages per thread, and retain up to 32 receipts for the latest batch per thread.
-The process holds at most 128 thread queue entries, retiring closed entries when necessary.
-Pending messages and receipts are lost when this MCP process stops.
+`codex_steer` defaults to `mode: "queue"`.
+An existing queue or a known `unsupported websocket request type: response.interrupt` error can select the queue even in explicit steering mode.
+The process remembers these refusals from steering and interruption for up to 128 threads.
+Each refusal refreshes the entry, and the oldest entry expires first when the cache fills.
+The adapter still checks the thread's history after eviction.
 
-Curated send, steer, interrupt, and queue delivery serialize writes per thread inside this process.
-Keep one writer per thread across hosts as well.
-The native fresh-turn request has no idle-only precondition, so external writers must coordinate before queued delivery.
-On an active-writer error, let the existing writer release the thread instead of deleting its lock.
-Read the thread first and use these tools only under authorized instructions.
+### Verify the result
 
-### Delivery And Completion States
+| Result | What to check |
+| --- | --- |
+| `queued` | Keep the message ID, thread ID, and reason, then inspect the existing receipt. |
+| `steered` | Check the tail for the expected input and any later provider failure. |
+| `started` | Follow the returned turn ID to its terminal status. |
+| `interrupted` | Verify the turn stopped after the daemon acknowledged cancellation. |
+| `refused` | Inspect the reason and thread before deciding whether a resend is safe. |
 
-A queued message follows these states while the plugin owns its delivery connection.
-The plugin rechecks the thread before starting the next message.
-A failed or unconfirmed start stops the batch without a retry.
-A closed queue keeps any started receipt without observing its later outcome.
+A failed or ambiguous steer returns a refusal without retrying the text.
+An acknowledgment alone cannot establish completion.
+If a new thread's naming or first turn fails, inspect the returned thread ID before creating another thread.
+
+For an idle send, set a positive `wait_seconds` to wait for the matching turn on the same connection.
+The default returns after the start acknowledgment.
+The plugin subscribes before dispatch so it can match a completion that arrives before the acknowledgment.
+Check the tail after `waitTimedOut` or `connectionClosed` before considering another send.
+Failed and interrupted turns return no final message.
+
+### Inspect or cancel a queue
+
+Pass the authorized `thread_id` to `codex_queue_summary` in the MCP process that accepted the text.
+It reports the latest batch without contacting the daemon or exposing text, thread and turn IDs, or raw errors.
+
+- `counts` includes only observed states.
+- `unfinished` lists receipt IDs in order for `queued`, `delivering`, `started`, and `unconfirmed` messages.
+- `waitingMs` measures the time since enqueue for each queued message.
+- `exceptions` gives reason codes for refused, failed, or interrupted messages.
+
+An empty summary means this process has no matching receipts.
+Use `codex_queue` for detailed receipts without queued text.
+If the start acknowledgment was lost, the summary says `unconfirmed` even though the detailed receipt says `refused`.
+Check the tail before another send.
+A rejected start has reason `startRejected`, while `failed` requires an observed failed turn.
+
+Use `codex_queue` with `action: "cancel"` to refuse pending messages and close the queue connection.
+Cancelling an individual send or queued steer before its receipt returns removes only that operation's undelivered text, including during setup and resume.
+Earlier acknowledged messages remain queued.
+Neither cancellation interrupts or retries a dispatched turn.
+
+Queues expire after 30 minutes.
+Each process holds up to 128 thread entries, retiring closed queues as needed.
+A thread can have up to 32 pending messages and 32 retained receipts for its latest batch.
+Stopping the process loses both pending text and receipts.
+
+### Delivery and completion states
+
+The queue resumes its thread on a separate connection and buffers early completion notifications.
+It rechecks the last turn before each `turn/start`, including when a replacement turn takes over.
+Messages start in insertion order, each after the preceding turn ends.
+A rejected or unconfirmed start, writer error, or socket loss stops the batch without a retry.
+Closing a queue freezes the last observed state of any started receipt.
 
 ```mermaid
 stateDiagram-v2
@@ -200,8 +225,7 @@ stateDiagram-v2
     Refused --> [*]
 ```
 
-A caller who requests a completion wait follows this separate lifecycle.
-The plugin subscribes before sending the start request, so completion can arrive before the acknowledgment.
+For a send with a completion wait, the caller observes a separate sequence.
 
 ```mermaid
 stateDiagram-v2
@@ -219,278 +243,143 @@ stateDiagram-v2
     Failed --> [*]
 ```
 
-## Installed-Version Catalog
+## Installed-version catalog
 
-At startup, the server runs `codex --version` and `codex app-server generate-json-schema` into a disposable directory.
-It reads ClientRequest, ClientNotification, ServerRequest, and ServerNotification, then removes the generated files.
-Every ClientRequest method becomes an individual MCP tool with its native parameter schema, including reachable definitions.
-Object parameters become direct tool arguments.
-Boolean property schemas become equivalent object schemas because the MCP SDK requires object-valued top-level property definitions.
-`true` becomes `{}`, and `false` becomes `{ "not": {} }`, preserving validation semantics.
-Null, scalar, and union parameters use a `params` argument containing the native value and schema.
-The wrapper requires `params` only when the native request requires it, and dispatch unwraps it without transforming the value.
-Notifications and server requests remain discovery-only.
-The plugin provides no generic `codex_call` escape hatch.
-The former `CODEX_APP_SERVER_METHODS` allowlist is removed, so no configuration change is needed for new methods.
+Use `codex_methods` with `method` for one schema, `prefix` for a method family, or `kind` for a protocol direction.
+These filters affect discovery results only.
+Use the host's [MCP tool search](https://code.claude.com/docs/en/mcp) to load individual tools on demand.
+The installed CLI determines the number and size of schemas.
+The plugin adds no tool count limit, catalog paging, or output truncation.
 
-Set `CODEX_BIN` to an executable path when `codex` is unavailable through `PATH`.
-The executable must match the daemon version, especially when the socket points to another installation.
-No daemon schema-discovery request is needed, and generation never starts a daemon.
+At startup, the server runs `codex --version` and `codex app-server generate-json-schema` in a temporary output directory.
+It removes the generated files after reading them.
+Each `ClientRequest` gets its own tool with the native parameter schema and reachable definitions.
+`ClientNotification`, `ServerRequest`, and `ServerNotification` are discovery-only.
+There is no generic `codex_call` or need to set the former `CODEX_APP_SERVER_METHODS` allowlist.
 
-### Stable Tool Names
+### Stable tool names
 
-For methods with alphanumeric path segments, prepend `codex_` and replace slashes with underscores, preserving case.
+Replace slashes between alphanumeric segments with underscores and prepend `codex_`, preserving case.
 For example, `thread/goal/get` becomes `codex_thread_goal_get` and `fs/readFile` becomes `codex_fs_readFile`.
-A name containing punctuation or literal underscores uses `codex_method_` followed by its full SHA-256 method-name digest.
-The same fallback covers curated-name collisions, the reserved `codex_method_` namespace, and readable names exceeding 128 characters.
-This mapping stays stable when other methods are added or removed.
-Duplicate derived names reject the catalog atomically instead of overwriting another tool.
 
-Curated names such as `codex_threads`, `codex_send`, and `codex_goal` continue working with their existing guards.
-Their native methods also have individual tools accepting the full native parameter schema.
-Use `codex_methods` with `method` to inspect one schema or `prefix` to filter discovery.
-Use `kind` to inspect any of the four protocol directions.
-These discovery filters do not restrict the registered tool list.
+Look up the name in `codex_methods` if a method contains punctuation or underscores, collides with a curated tool, or exceeds 128 characters after conversion.
+These methods and names in the reserved `codex_method_` namespace use that prefix plus the full SHA-256 digest of the method name.
+Adding other methods does not rename existing tools.
+A duplicate derived name rejects the whole catalog update.
 
-### Refresh And Host Loading
+Pass object parameters directly.
+For null, scalar, or union parameters, put the native value in `params` when required by the schema.
+The adapter unwraps it without changing the value.
+For MCP SDK compatibility, the [schema converter](lib/schema.ts) represents boolean property schemas `true` and `false` as `{}` and `{ "not": {} }`.
 
-Each MCP `tools/list` request and `codex_methods` call regenerates discovery and compares the CLI version and schema hash.
-Concurrent refreshes share generation, and unchanged schemas retain their registrations.
-Changed schemas atomically replace the native tools and emit `notifications/tools/list_changed`.
-The installed MCP SDK supports this notification, so refresh works without restarting or updating the plugin.
-Refresh is driven by host listing or explicit discovery, with no background polling.
-A schema-only change within the same CLI version is detected at the next discovery or listing.
-Native calls also recheck the CLI version, refresh changed registrations, and validate their full ClientRequest envelope before opening a socket.
-A version change encountered during a call updates validation and emits the tool-list notification before dispatch.
+### Refresh and host loading
 
-The native tool count and schema size depend on the installed Codex version.
-Use the host's native deferred tool loading and tool search to load individual schemas on demand.
-Claude Code's `ToolSearch` defers MCP definitions by default on supported configurations.
-The plugin adds no tool-count caps, custom catalog paging, output truncation, or host configuration changes.
+MCP `tools/list` and `codex_methods` regenerate the catalog and compare the CLI version and schema hash.
+Concurrent refreshes share generation.
+A change to either value replaces the native registrations together and emits `notifications/tools/list_changed`.
+An unchanged catalog keeps its registrations.
+There is no background polling or persistent schema cache.
 
-### Safety And Failure Behavior
+Before opening a socket, a native call checks the CLI version and validates the complete `ClientRequest`.
+A changed version triggers a refresh before dispatch.
+For a schema change within the same version, request a new tool list or run `codex_methods`.
 
-Every native description names its method, read or mutating class, authorization requirements, and thread writer rules.
-Read-only annotations use the existing reviewed allowlist, and unknown methods remain mutating regardless of their names.
-`readOnlyHint` is true and `destructiveHint` is false for reviewed reads.
-All other native tools carry `readOnlyHint: false` and `destructiveHint: true` conservatively.
-Annotations describe behavior and do not authorize calls.
-Mutations require a direct human instruction or assigned contract authorizing the operation.
-Keep one writer per thread, inspect it before steering, and never force another writer or delete writer locks.
-Prefer curated send, steer, and interrupt adapters for their active-turn guards and queue handling.
+If generation exceeds 30 seconds, a definition is missing, or derivation fails, check stderr and the discovery error.
+The last successful registrations remain available, but validation still needs the current schema.
+If the first refresh fails, you can still use curated adapters and retry discovery.
+The plugin refuses invalid or unverifiable native requests without opening a socket or rewriting parameters.
 
-`account/rateLimitResetCredit/consume` is listed but always refused before validation or connecting.
-`thread/archive`, `thread/unarchive`, and `thread/delete` are also refusal-only tools and require the native CLI.
-Usage tools retain the Orchestrator-only authorization notes.
-Server-initiated requests, including approvals, remain refused by the connection layer.
-Invalid parameters and unavailable native validation return errors without connecting or altering supplied parameters.
+### Safety and failure behavior
 
-A failed generation or catalog derivation reports its reason on stderr and preserves the last successful native registrations.
-Discovery returns that refresh error instead of advertising unregistered tools.
-Without a successful catalog, the curated adapters and discovery tool remain available.
-Native calls still require current schema validation, even after a failed refresh.
-The generator has a 30-second deadline and writes no persistent schema cache.
-Missing parameter definitions and duplicate names cause an explicit catalog error.
-They never gain a generic dispatch bypass.
+Only methods on the [reviewed read list](lib/catalog.ts) receive `readOnlyHint: true` and `destructiveHint: false`.
+The plugin treats unknown methods as mutating and sets the opposite hints.
+Neither a tool description nor an annotation grants permission.
 
-## Curated Adapters And Models
+The [method policy](lib/policy.ts) reserves usage reads for the Orchestrator.
+Do not delegate usage or monitoring duties.
+It refuses `account/rateLimitResetCredit/consume` before validation or connection.
+For `thread/archive`, `thread/unarchive`, and `thread/delete`, use the native CLI and [retirement checks](skills/thread-control/references/lifecycle.md).
+The client refuses server-initiated requests, including approvals.
 
-Curated thread tools keep reviewed source-kind and goal-status enums, convenience parameters, and active-turn guards.
-Use the native per-method tools for new parameters and enum values after inspecting their descriptions and authorization notes.
-Policy sets and read-only annotations remain reviewed local rules because schemas do not establish authorization or safety.
+### Connection lifetimes
 
-Use `codex_model_list` for the running app-server's model catalog.
-Inspect its parameters with `codex_methods` or the host's native tool search first.
-For CLI diagnostics, `codex debug models` returns raw model catalog JSON, and `--bundled` skips refresh.
-Use `codex app-server generate-json-schema` or `codex app-server generate-ts` for native protocol schemas.
+Inspection and immediate operations close their connection after the result.
+MCP cancellation prevents pending dispatch after preparation and closes owned immediate or command connections.
 
-## Thread Status Monitor
+- A native `command/exec` keeps its connection so you can write, resize, or terminate by process ID while it runs.
+- The daemon applies its default command timeout unless you pass `timeoutMs` or `disableTimeout`.
+- Other native requests use a five-minute client deadline.
+- The final command result includes streamed `command/exec/outputDelta` entries in `notifications`.
+- A filesystem watch keeps its connection until native unwatch, socket loss, or MCP transport closure.
 
-Start an explicit watch with the packaged `codex-thread-monitor` executable through the Claude Code Monitor tool.
-This plugin registers no automatic monitors, so session startup and skill invocation do not start a watch.
-Use the same local npm package execution as the MCP server, without an external watch script.
+Watch changes arrive as MCP logging notifications without retained history.
+Intake follows stdout backpressure.
+Closing the MCP transport cancels pending writes and releases owned sockets.
 
-Select authorized threads through repeatable `--thread` arguments or `CODEX_APP_SERVER_MONITOR_THREADS` in the watch command's environment.
-The environment variable accepts comma-separated IDs.
-Explicit arguments take precedence.
-Without selected threads, the executable exits successfully without connecting.
-Use `*` to watch all native status broadcasts, with silent baselines covering every loaded-thread page.
-Pagination follows native cursors without a custom page cap, and repeated cursors produce an inspection error.
-Set `CODEX_APP_SERVER_MONITOR_STATUSES` to select statuses, defaulting to `active,idle,failed,systemError`.
-Use `--status notLoaded` or the environment variable to select events whose current status is `notLoaded`.
-Events with `previous: null` are excluded by default, including wildcard events for newly observed threads.
-Pass `--include-initial` to include unknown-previous events and diagnostic startup status snapshots.
-Idle and active events with a previous `notLoaded` state are excluded by default, including terminal idle events.
-Pass `--include-previous-not-loaded` to include those events under the selected status filters.
-Unnamed threads are excluded by default, including their failed turns and thread systemError events.
-Pass `--include-unnamed` to include them under the selected status and previous-state filters.
-Names must contain a non-whitespace character.
-Name, current-status, unknown-previous, and previous-notLoaded selections are independent.
-Only `--include-initial` exposes diagnostic startup status snapshots, and no opt-in replays historical turn results.
-Fresh `failed` and thread `systemError` events remain visible after `notLoaded`, under their name, status, and unknown-previous filters.
-Loading activity does not establish completion, while native failures can arrive without an observed active state.
-Filtered states remain recorded, preserving genuine `active`-to-`idle` completions after loading.
-Transport, inspection, and capability diagnostics remain visible independently of thread name and status filters.
-These environment variables configure the runtime and do not change plugin installation.
+## Curated adapters and models
 
-The monitor emits JSON lines with `event: "threadStatus"`, `threadId`, `threadName`, `status`, and `previous`.
-Existing statuses and terminal turns establish silent startup baselines and deduplication state.
-Thread names come from native metadata reads at emission, reflecting renames.
-Unnamed events use null when explicitly included.
-Filtered states and terminal identities remain recorded, so naming a thread later does not replay suppressed activity.
-It filters unrelated threads and repeated statuses.
-Native `thread/status/changed` broadcasts provide idle, active, notLoaded, and systemError.
-Idle transitions inspect the latest turn without item contents to discover subsequent terminal outcomes.
-New failures emit `turnError` with status `failed`.
-New completed or interrupted turns emit `turnCompleted` with status `idle` and their native `turnStatus`.
-Terminal events follow name, status, and previous-state filters, including the failure exception for previous `notLoaded` states.
-Unnamed child failures remain suppressed because they describe excluded threads, rather than the monitor connection.
-When a thread rejects `thread/turns/list` as unsupported, that thread's later turn reads use `thread/read` with turn history instead, still reporting failed turns, while other threads keep the paginated read.
-When both turn reads are refused for a thread, one `capability` `systemError` event with a null thread ID reports the limitation for the whole run.
-A transient rejection for a thread whose rollout file is still empty or whose history is not materialized yet defers its inspection instead of emitting an error, retried on that thread's next status change.
-At most 128 threads stay deferred.
-Past that cap, the monitor drops the oldest deferred thread silently and inspects it at its next idle transition.
-The monitor drops a thread from the deferral immediately when it leaves daemon memory.
-After a method-not-supported rejection, the fallback reads that thread's full turn history through `thread/read` with turn history on each idle transition, so its read cost grows with the thread's length.
-Distinct terminal turns emit their ID and native error details, including consecutive failures with unchanged thread status.
-Repeated sightings of the same terminal turn remain quiet.
-The startup terminal identity remains remembered through later inspections.
-Each terminal event includes `finalMessage` from that exact turn, using only an agent message marked `final_answer`.
-Missing final answers and unknown phases use null, without substituting progress or another turn's answer.
-Item reads follow every native page for the event's turn ID, falling back to correlated full-history reads when unsupported.
-Final messages are neither cached nor truncated.
-Final-message read failures preserve selected events and report `enrichmentError`, with unavailable values set to null.
-Failed name reads produce an `inspection` diagnostic by default because the thread name cannot be established.
-It includes `sourceEvent`, the originating `turnId` when available, and `nativeError` when the original event reports a failure.
-With `--include-unnamed`, failed name reads preserve the original event with null `threadName` and `enrichmentError`.
-Suppressed unnamed terminal events do not fetch final messages.
-Initial status reads exclude turn history.
-Terminal turn and error notifications also expose failures when the daemon sends them to this connection.
-Transient errors marked `willRetry` do not produce terminal failures.
-Native events are serialized behind silent baseline reads.
-Notifications arriving during initialization remain observable under the selected filters and cannot be erased by later baselines.
-Per-thread ingress observations preserve unaffected baselines and identify startup notifications already buffered behind backpressure.
-Only startup notification observations can bypass a matching silent terminal baseline.
-Event intake follows stdout backpressure, and a separate read-only inspection socket prevents paused event delivery from blocking inspection responses.
-Cancellation retires both sockets and releases pending stdout drains.
-The monitor never resumes a thread, starts a turn, responds to an approval, or claims a writer.
-Server requests retain the connection-layer refusal and cannot become monitor events.
+Prefer curated adapters for active-turn guards and queue handling.
+They accept reviewed source kinds and goal statuses.
+For a new enum value or native parameter, inspect the per-method tool and its authorization requirements first.
 
-For an explicit native Monitor tool call, set the host deadline and run `codex-thread-monitor` through the same launcher.
-This repository-relative example also runs outside Claude Code:
+Inspect the parameters for `model/list` with `codex_methods` or host tool search, then use `codex_model_list` for the running daemon's model catalog.
+For CLI diagnostics, `codex debug models` returns the raw catalog and `--bundled` skips refresh.
+Use `codex app-server generate-json-schema` or `codex app-server generate-ts` to inspect protocol schemas.
+
+## Thread status monitor
+
+Start a watch explicitly with the [Claude Code Monitor tool](https://code.claude.com/docs/en/tools-reference#monitor-tool).
+Installing the plugin or loading the skill starts no watch.
+Follow [Monitor setup](skills/thread-control/references/monitor.md) to select authorized threads, filter events, set a deadline, and stop or re-arm the watch.
+
+To watch one authorized thread for up to five minutes from the repository root, replace `AUTHORIZED_THREAD_ID` in this command.
 
 ```sh
 NODE_USE_SYSTEM_CA=1 /bin/sh ./skills/thread-control/scripts/run-installed.sh . codex-thread-monitor --thread AUTHORIZED_THREAD_ID --timeout-seconds 300
 ```
 
-The host's native Monitor tool owns its watch deadline and cancellation.
-Outside Claude Code, use the same executable with repeatable `--thread` and `--status` arguments.
-An optional `--timeout-seconds` accepts a positive deadline up to 1800 seconds.
-SIGINT, SIGTERM, and deadlines close the watcher connection and exit successfully, including during initialization.
-Socket loss emits a transport event with `status: "systemError"` and `threadId: null`, then exits with code 1.
-Transport errors remain distinct from thread systemError transitions.
-Inspection errors emit an `inspection` systemError event for the affected thread and leave other watches running.
-A thread with no supported turn read emits one `capability` systemError event with a null thread ID per run instead of per-thread inspection errors.
-An initial loaded-list error uses a null thread ID and leaves wildcard broadcasts running.
-The command does not reconnect or poll, and the host can start a new watch when needed.
+The monitor writes one JSON event per line without resuming threads, starting turns, or acquiring a writer.
+An idle event alone cannot prove a successful turn.
+Check the [terminal event](skills/thread-control/references/monitor.md#interpret-terminal-events) against the thread tail and any delivery receipt.
+If the connection closes, [identify the error source](skills/thread-control/references/monitor.md#distinguish-error-sources) before restarting.
 
-## Thread-Control Skill
+## Thread-control skill
 
-The Thread Control skill activates for authorized thread inspection, steering, monitoring, and retirement.
-It requires reading and verifying the tail, explicit `mode: "steer"` for active input, and queueing only after a delivery refusal is understood.
-Lease and writer rules preserve the current owner, and cleanup archives before separately authorized permanent deletion.
-The skill loads its monitor reference and ready-to-use native Monitor input only when monitoring is needed.
-Orchestrators use the packaged monitor with wildcard status filters and re-arm explicit watches at their 30-minute deadline only while the assignment remains active.
-The skill bundles the launcher used by the monitor and the MCP server.
-The layout and frontmatter follow the [Agent Skills specification](https://agentskills.io/specification).
-
-## Package Contents
-
-Thread cleanup uses native `codex archive`, `codex unarchive`, and `codex delete` with `--remote unix://`.
-The plugin adds no dedicated cleanup tools.
-
-- `package.json` declares the executable and its MCP SDK, WebSocket, and schema dependencies.
-- `server.ts` creates the MCP server, retains shared instructions, registers the feature modules, and starts stdio transport.
-- `lib/connection.ts` owns control-socket transport, JSON-RPC requests, and connection cleanup.
-- `monitor.ts` parses monitor configuration and emits JSON lines.
-- `lib/monitor.ts` watches native status broadcasts and terminal failures.
-- `lib/thread-tools.ts` registers thread inspection and steering tools, including turn completion handling.
-- `lib/mcp-tool.ts` registers the configured MCP tool proxy.
-- `lib/native-session.ts` owns command and watch connection lifetimes, streaming output, and MCP shutdown cleanup.
-- `lib/session-transport.ts` extends SDK stdio lifecycle handling to retire native resources and cancel pending stdout drains.
-- `skills/thread-control/` contains the activated workflow, conditional monitor reference, and ready-to-use Monitor input asset.
-- `lib/turn-tools.ts` owns active-turn guards for steering and interruption.
-- `lib/turn.ts` shares turn-start and buffered completion handling.
-- `lib/queue.ts` owns message delivery, receipts, deadlines, and process-local writer serialization.
-- `lib/thread-admin.ts` registers small thread administration tools.
-- `lib/catalog.ts` converts, filters, and exposes installed-version method schemas.
-- `lib/schema.ts` owns schema generation, version and hash caching, parameter schemas, and native ClientRequest validation.
-- `lib/policy.ts` owns refusal, native CLI, and usage policies.
-- `AGENTS.md` contains contributor guidance.
-- `tests/` verifies the stdio server against a disposable Unix-socket fixture.
-- `.claude-plugin/plugin.json` declares the Claude Code plugin, its skills, and its MCP configuration path.
-- `.mcp.json` registers the stdio MCP server for Claude Code.
-- `.claude-plugin/marketplace.json` declares the Claude Code catalog for installing this repository as its own marketplace.
-- `release/` contains the npm runtime build and plugin version check.
-- `rules/` contains custom Markdown rules and the TypeScript script check.
-- `.github/scripts/` contains the issue form and workflow checks and their approved action defaults.
+Use the [packaged workflow](skills/thread-control/SKILL.md) to confirm ownership, steer an active turn, verify delivery, or retire a thread.
+Only load the monitor or retirement procedure when you need it.
+The skill follows the [Agent Skills specification](https://agentskills.io/specification).
 
 ## Development
 
-Use the Node.js engine range declared in `package.json` and the pnpm version declared in `package.json`.
-Install locked dependencies and run the aggregate gate.
+Use the Node.js and pnpm versions in [package.json](package.json).
+Install locked dependencies and run the checks from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm build
 pnpm check
 claude plugin validate .
 claude plugin validate .claude-plugin/plugin.json
 ```
 
-[`pnpm check`](package.json) runs the disposable-socket runtime suite, validation fixtures, and Ultracite.
-It checks release versions, issue forms, workflow action defaults, Markdown, TypeScript types, and script suffixes.
-The Git hooks run `pnpm pre-commit` and `pnpm pre-push` directly.
-Use named `check:*` commands for bounded changes only when [evidence for unchanged checks is still valid](CONTRIBUTING.md#verification).
-Use `node --test tests/server.test.ts` for runtime changes.
-Runtime tests pack the real npm executable and launch it from a disposable directory with an isolated npm cache.
-The fixtures exercise transport, catalogs, queues, monitors, cancellation, and shutdown without mutating a live daemon.
-Public CI runs the aggregate gate on Linux and the runtime suite on macOS.
-Local passing checks remain required when hosted execution is unavailable.
+Installation runs `prepare`.
+After changing runtime sources, use `pnpm build` to regenerate the JavaScript entry points and internal imports in `dist/`.
+The [runtime build](release/build-runtime.ts) uses Node.js type stripping without a separate compiler.
 
-The [staged checks](.husky/check-staged.ts) include `pnpm check:ultracite` for both Markdown and TypeScript.
+Run `node --test tests/server.test.ts` for targeted runtime verification.
+The suite packs the npm executables and exercises them with a disposable socket and isolated npm cache.
+The [public workflow](.github/workflows/check.yml) runs the aggregate checks on Linux and the runtime suite on macOS.
+Local checks remain required if hosted checks are unavailable.
 
-- `pnpm check:markdownlint-cli2` checks Markdown prose and local links.
-  Oxfmt excludes `**/*.md` files.
-- `pnpm check:typecheck` type-checks the project, including code that uses the registry declarations in `lib/types.d.ts` and the native schemas in `lib/native-schema.ts`.
-  Staging either file also selects `pnpm check:test`.
-- `pnpm check:typescript-scripts` checks `.cjs` and `.mjs` paths, not TypeScript types.
-  Record a host-required `.cjs` or `.mjs` path and its reason in `rules/typescript-script-allowlist.json`.
+See the [contributor instructions](AGENTS.md#validation) for check selection, the [staged hook](.husky/check-staged.ts) for affected paths, and [Contributing](CONTRIBUTING.md#verification) for verification evidence.
+See [Security](SECURITY.md) for private reporting and [Third-party notices](THIRD_PARTY_NOTICES.md) for attribution.
 
-Keep the `trailingComma: "none"` option in `oxfmt.config.ts`.
-The `npm-run-all2` package provides the existing `run-p` and `run-s` script commands.
+## Version updates
 
-Keep runtime dependencies npm-compatible and development dependencies in the pnpm catalog.
-The npm package retains its compatible package version because `npm pack` requires a name and version.
-The Markdown gate's TOML parser override selects a patched release.
-See [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for repository contracts.
+Both marketplaces follow this repository's `main` branch.
+Use only the sequence for the marketplace you installed.
+For maintainer version checks, see [Update plugin versions](CONTRIBUTING.md#update-plugin-versions).
 
-## Version Updates
-
-Use `yyyy.M.d-seq` for plugin versions and date-based release tags, for example `2026.12.1-1`.
-Use a four-digit year and omit leading zeros from all components to comply with [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-Use `1` for the first release of a day and increment the unpadded sequence for each subsequent release that day.
-The npm package version serves executable packaging rather than the host release identifier.
-
-1. Set the same version in `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`.
-2. Run `pnpm check:plugin-version 2026.12.1-1` with the previous release version to verify that the date or daily sequence increased.
-3. Run the relevant checks and both `claude plugin validate` commands in [Development](#development).
-4. Inspect the complete diff, confirm version parity, and publish the authorized working branch.
-5. Obtain independent review and merge the ordinary pull request into `main`.
-6. Verify the named upstream `main` branch before updating installed consumers.
-
-The Sinon marketplace follows this repository's `main` branch and preserves the `codex-app-server@sinon` install name.
-For Claude Code, update the marketplace before reinstalling the changed source.
+### Update from Sinon
 
 ```sh
 claude plugin marketplace update sinon
@@ -498,8 +387,7 @@ claude plugin uninstall codex-app-server@sinon
 claude plugin install codex-app-server@sinon
 ```
 
-The self-marketplace follows the same `main` branch under the `codex-app-server@codex-app-server` install name.
-For Claude Code, update the self-marketplace and reinstall the same qualified plugin name.
+### Update from this repository
 
 ```sh
 claude plugin marketplace update codex-app-server
@@ -507,4 +395,4 @@ claude plugin uninstall codex-app-server@codex-app-server
 claude plugin install codex-app-server@codex-app-server
 ```
 
-Start a new Claude Code session or reload plugins after reinstalling.
+[Verify the installation](#verify-the-installation) after reloading plugins or starting a new session.
