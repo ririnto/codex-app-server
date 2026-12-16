@@ -18,9 +18,13 @@ const watchChange = z.looseObject({
  * Command output remains in its result.
  * Watch changes use standard MCP logging without retaining history.
  */
-export const createNativeSessions = (
-  server: import("@modelcontextprotocol/sdk/server/mcp.js").McpServer["server"]
-) => {
+export const createNativeSessions = (server: {
+  sendLoggingMessage: (params: {
+    data: object;
+    level: "info";
+    logger: string;
+  }) => Promise<void>;
+}) => {
   const commands = new Map<
     string,
     Promise<Awaited<ReturnType<typeof openClient>>>

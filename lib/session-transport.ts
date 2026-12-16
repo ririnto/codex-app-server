@@ -1,7 +1,7 @@
 import { once } from "node:events";
 
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { serializeMessage } from "@modelcontextprotocol/sdk/shared/stdio.js";
+import { serializeMessage } from "@modelcontextprotocol/server";
+import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
 
 /**
  * Retire native resources on SDK closure and cancel pending stdout drains on shutdown.
@@ -25,14 +25,14 @@ export class SessionTransport extends StdioServerTransport {
   }
 
   async close() {
-    this.lifetime.abort(new Error("MCP transport is closed"));
-    this.cleanup();
-    await super.close();
+    if (!this.lifetime.signal.aborted) {
+      this.lifetime.abort(new Error("MCP transport is closed"));
+      this.cleanup();
+      await super.close();
+    }
   }
 
-  async send(
-    message: import("@modelcontextprotocol/sdk/types.js").JSONRPCMessage
-  ) {
+  async send(message: import("@modelcontextprotocol/server").JSONRPCMessage) {
     this.lifetime.signal.throwIfAborted();
     if (!this.stdout.write(serializeMessage(message))) {
       await once(this.stdout, "drain", { signal: this.lifetime.signal });
