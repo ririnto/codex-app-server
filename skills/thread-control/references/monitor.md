@@ -24,12 +24,12 @@ When explicitly authorized to watch all loaded threads and later broadcasts, the
 NODE_USE_SYSTEM_CA=1 /bin/sh "${CLAUDE_PLUGIN_ROOT}/skills/thread-control/scripts/run-installed.sh" "${CLAUDE_PLUGIN_ROOT}" codex-thread-monitor --thread '*' --status idle --status failed --status systemError --timeout-seconds 1800
 ```
 
-The command uses the same `CODEX_APP_SERVER_SOCKET` or `CODEX_HOME` as the MCP server.
-It starts no daemon, resumes no threads, takes no writer lease, and refuses server-initiated requests.
+For a custom endpoint, set the same `CODEX_APP_SERVER_SOCKET` or `CODEX_HOME` in the watch environment as in the MCP server environment.
+The watch starts no daemon, resumes no threads, takes no writer lease, and refuses server-initiated requests.
 
 ## Select watched threads
 
-Repeat `--thread AUTHORIZED_THREAD_ID` for a limited assignment.
+For a limited assignment, replace `--thread '*'` with one `--thread AUTHORIZED_THREAD_ID` per authorized thread.
 Explicit arguments override the comma-separated `CODEX_APP_SERVER_MONITOR_THREADS` in the watch environment.
 Without selected threads, the executable exits successfully without connecting.
 
@@ -88,7 +88,7 @@ After socket loss, inspect the failure and re-arm only once the authorized conne
 Each stdout line contains one JSON event.
 A `threadStatus` event reports `threadId`, `threadName`, `status`, and `previous`.
 The monitor reads the current name at emission, including renames.
-An explicitly included unnamed thread has a null name.
+With `--include-unnamed`, a missing name appears as null and empty or whitespace-only names stay as strings.
 
 An `active` thread has work in progress.
 An `idle` thread has stopped being active.
