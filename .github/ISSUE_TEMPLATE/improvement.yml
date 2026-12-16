@@ -6,7 +6,7 @@ body:
     attributes:
       label: Problem
       description: >-
-        Describe the requirement or current limitation. Link related issues or pull requests.
+        Describe the limitation and what you need to do. Link related issues or pull requests.
     validations:
       required: true
   - type: textarea
@@ -14,7 +14,7 @@ body:
     attributes:
       label: Evidence
       description: >-
-        Provide concrete examples or source references supporting the change. Distinguish confirmed behavior from assumptions. Remove credentials and private environment details.
+        Give an example or link to the relevant source. Separate observations from assumptions. Remove credentials and private environment details.
     validations:
       required: true
   - type: textarea
@@ -22,7 +22,7 @@ body:
     attributes:
       label: Scope
       description: >-
-        Describe the proposed change and its exclusions. Identify affected documents, instructions, or runtime paths.
+        Identify the affected documents, instructions, or runtime paths. Describe what the change should cover and what should stay unchanged.
     validations:
       required: true
   - type: textarea
@@ -30,13 +30,13 @@ body:
     attributes:
       label: Acceptance
       description: >-
-        Describe the observable result and checks that establish completion. Record material limits and any validation that requires a specific host.
+        Describe how to verify the result. Identify checks that need a particular host and any limits on the evidence.
     validations:
       required: true
   - type: textarea
     id: ownership_next_action
     attributes:
-      label: Ownership And Next Action
-      description: Name the owner and the next bounded action.
+      label: Ownership and next action
+      description: Name the owner and the next action.
     validations:
       required: true

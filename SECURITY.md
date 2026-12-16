@@ -1,33 +1,29 @@
-# Security Policy
+# Security policy
 
-## Report A Vulnerability
+## Report a vulnerability
 
 > [!IMPORTANT]
 >
-> Use [GitHub's private reporting form](https://github.com/ririnto/codex-app-server/security/advisories/new) for suspected vulnerabilities.
-> Avoid public issues for undisclosed vulnerabilities.
+> Report suspected vulnerabilities through [GitHub's private reporting form](https://github.com/ririnto/codex-app-server/security/advisories/new).
+> Keep undisclosed vulnerabilities out of public issues.
 
-Include the following in the report.
+Include the affected release, host and CLI versions, reproduction steps, expected behavior, and potential impact.
+Remove credentials, personal paths, socket addresses, private thread identifiers, and message contents from the evidence.
 
-- Affected release.
-- Host and CLI versions.
-- Reproduction steps.
-- Expected behavior.
-- Potential impact.
-
-Remove credentials, personal paths, socket addresses, private thread identities, and message contents from evidence.
 The maintainer assesses reports and coordinates fixes and disclosure through the private advisory.
 
-## Supported Releases
+## Supported releases
 
-Security fixes target the current release on the named `main` branch.
-Update the plugin before testing a report against the supported release.
+Security fixes target the current release on `main`.
+[Update your installation](README.md#version-updates) before testing a report against that release.
 
-## Runtime Boundary
+## Runtime boundary
 
-This plugin can inspect and drive the authenticated local Codex app-server through its Unix control socket.
-Treat the socket and executable selection as access to the host's existing privileges.
-Use host trust controls and authorize mutations explicitly.
-Keep reset-credit consumption and native thread cleanup refused by the shared method policy.
-Server-initiated approval requests remain refused by the connection layer.
-Use disposable socket fixtures for security regression tests and avoid mutations against a live daemon.
+The plugin can inspect and control the authenticated local Codex app-server through its Unix socket.
+Trust the socket and the selected executables only if you trust them with the host's privileges.
+Use host trust controls and authorize each mutation explicitly.
+
+The [method policy](lib/policy.ts) refuses reset-credit consumption and routes thread cleanup to the native CLI.
+The [connection layer](lib/connection.ts) refuses server-initiated requests, including approvals.
+Use [disposable socket fixtures](tests/server.test.ts) for regression tests.
+Never test mutations on a live daemon.

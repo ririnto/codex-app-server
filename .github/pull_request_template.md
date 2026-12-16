@@ -2,28 +2,28 @@
 
 ## Why
 
-State the goal and link the related issue.
-Use a closing reference only when the change satisfies the issue's acceptance criteria.
+State the goal and link any related issue.
+Use a closing reference only if the change meets all acceptance criteria.
 
 ## What changed
 
-Describe the resulting behavior or documentation.
+Describe what the reader or caller can do after this change.
 
 ## Scope
 
-Name the affected files or features and any separate follow-up issues.
+Identify the affected features or files and any separate follow-up work.
 
 ## Tradeoffs
 
-Explain decisions that affect how the change works.
+Explain choices that affect users or maintainers.
 
-## Blast Radius
+## Blast radius
 
-Name the consumers affected by the change and any contracts they rely on.
+Name the consumers that rely on the changed behavior and the contracts they need.
 
 ## Verification
 
-List exact commands and results for applicable checks.
-Distinguish source checks, host execution, and model behavior.
-Reuse evidence while its relevant inputs, configuration, and tools remain unchanged.
-Record failed or unrun checks, their causes, and the owner and next action for any follow-up.
+Give exact commands, exit codes, coverage, and limits.
+Separate source checks, host execution, and model behavior.
+For reused results, confirm the inputs, configuration, and tools still match.
+For failed or unrun checks, state the cause, owner, and next action.

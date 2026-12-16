@@ -1,144 +1,152 @@
 # Monitor setup
 
-Use the plugin's launcher as the watch command.
-The launcher runs `codex-thread-monitor` from `PATH` when available and uses local npm packaging otherwise.
-Load [the input asset](../assets/monitor.json) and supply it to the Claude Code Monitor tool.
-Resolve `CLAUDE_PLUGIN_ROOT` to this plugin's installed root if the host does not provide that environment variable.
-The plugin root is two directories above this skill directory.
-Replace `${CLAUDE_PLUGIN_ROOT}` in the JSON asset with that resolved root before submitting the Monitor input.
-An arbitrary skill asset is not automatically expanded by the host.
-Do not replace the executable with a custom watcher.
+Use the [Claude Code Monitor tool](https://code.claude.com/docs/en/tools-reference#monitor-tool) for an explicit, read-only watch.
+The plugin starts no automatic watches.
+Do not delegate monitoring duties.
+
+## Start a watch
+
+1. Confirm which threads the assignment covers and when monitoring must stop.
+2. Load the [Monitor input](../assets/monitor.json) and select the authorized threads and statuses.
+3. Resolve `CLAUDE_PLUGIN_ROOT` to the installed plugin directory, two levels above this skill directory.
+4. Replace both occurrences of `${CLAUDE_PLUGIN_ROOT}` in the input with that root, preserving shell and JSON quoting.
+5. Set the host and executable deadlines, then submit the input to Monitor.
+
+Claude Code does not expand variables in an arbitrary JSON asset.
+If the host supplies no root variable, derive the path from the installed skill.
+Keep the packaged launcher in the input.
+It prefers `codex-thread-monitor` on `PATH` and falls back to the local npm package.
+Do not replace it with a custom watcher.
+
+When explicitly authorized to watch all loaded threads and later broadcasts, the Orchestrator uses this command to watch for idle states and failures.
 
 ```sh
 NODE_USE_SYSTEM_CA=1 /bin/sh "${CLAUDE_PLUGIN_ROOT}/skills/thread-control/scripts/run-installed.sh" "${CLAUDE_PLUGIN_ROOT}" codex-thread-monitor --thread '*' --status idle --status failed --status systemError --timeout-seconds 1800
 ```
 
+For a custom endpoint, set `CODEX_APP_SERVER_SOCKET` in the watch command's environment to the exact Unix socket path used by the MCP server.
+The watch starts no daemon, resumes no threads, takes no writer lease, and refuses server-initiated requests.
+
 ## Select watched threads
 
-Quote `'*'` so the shell does not expand filenames.
-Replace the wildcard with repeatable `--thread AUTHORIZED_THREAD_ID` arguments when only assigned targets should be watched.
-The wildcard silently baselines every loaded-thread page, reads each thread without resuming it, and receives later native broadcasts.
-Loaded threads do not cover stored threads absent from daemon memory.
-Observation of a wildcard thread grants no authority to steer or delete it.
+For a limited assignment, replace `--thread '*'` with one `--thread AUTHORIZED_THREAD_ID` per authorized thread.
+Explicit arguments override the comma-separated `CODEX_APP_SERVER_MONITOR_THREADS` in the watch environment.
+Without selected threads, the executable exits successfully without connecting.
+
+Keep the wildcard in `--thread '*'` quoted to prevent shell expansion.
+The monitor reads every page of loaded threads for its baseline and receives later broadcasts.
+Stored threads outside daemon memory are absent from that baseline.
+Seeing a thread grants no authority to steer or delete it.
 
 ## Select status events
 
-Use repeatable `--status` filters to select relevant events.
-The Monitor input selects idle, failed, and systemError events with the executable's built-in previous-state defaults.
-Include `failed` and `systemError` when waiting for completion so failures cannot be mistaken for quiet success.
-The command uses the same `CODEX_APP_SERVER_SOCKET` or `CODEX_HOME` selection as the MCP server.
-It starts no daemon, acquires no writer, and refuses server-initiated requests.
-Event intake follows stdout backpressure.
-A separate read-only socket handles initial and idle inspections without blocking their responses.
-Both sockets close when the watch ends.
+Repeat `--status` to override the comma-separated `CODEX_APP_SERVER_MONITOR_STATUSES`.
+Without either selection the monitor includes `active`, `idle`, `failed`, and `systemError`.
+Keep `failed` and `systemError` when waiting for completion so silence cannot hide a failure.
+
+Each of these options changes a separate filter.
+
+| To observe | Add |
+| --- | --- |
+| Threads whose names are missing, empty, or whitespace only, including child failures | `--include-unnamed` |
+| Startup status snapshots and events with `previous: null`, including new wildcard threads | `--include-initial` |
+| Active or idle events after `notLoaded`, including terminal idle events | `--include-previous-not-loaded` |
+| A thread leaving daemon memory | `--status notLoaded` alongside the other selected statuses |
+
+A fresh failed turn or thread `systemError` can follow `notLoaded` without an observed active state.
+These failures bypass only the previous-`notLoaded` filter.
+Name, current status, and unknown previous state still apply.
+Neither previous-state option selects the current `notLoaded` state.
+
+The monitor records filtered states and terminal identities.
+A subsequent active-to-idle transition remains observable, but a rename cannot replay suppressed events.
+Only `--include-initial` exposes startup status snapshots.
+No option replays historical turn results.
 
 ## Set the deadline and re-arm watches
 
-Set the native Monitor `timeout_ms` to 1800000 and the executable's `--timeout-seconds` to 1800 for a 30-minute watch.
-Claude Code defaults explicit watches to five minutes and allows at most 30 minutes.
-Single-prompt non-interactive runs allow at most ten minutes, so use the smaller host deadline in that mode.
-At a deadline, verify the assignment and lease are still active, then re-arm one owned watch with the same selection.
-Do not overlap watches or create an automatic endless restart loop.
+The [host deadline](https://code.claude.com/docs/en/tools-reference#monitor-tool) defaults to five minutes and allows up to 30 minutes.
+In a single-prompt non-interactive run, the maximum is ten minutes.
+For a shorter watch, adjust both Monitor's `timeout_ms` and the command's `--timeout-seconds` in the input.
+Use milliseconds for the host and seconds for the executable.
+The executable accepts positive deadlines up to 1800 seconds.
 
-## Configure explicit watches
-
-The plugin registers no automatic monitors.
-Start each watch explicitly for its authorized selection.
-Use `'*'` only when monitoring every loaded thread is explicitly authorized.
-Repeatable `--thread` arguments override comma-separated `CODEX_APP_SERVER_MONITOR_THREADS` in the watch command's environment.
-Without selected threads, the executable exits successfully without connecting.
-The default statuses are `active,idle,failed,systemError`.
-Add `notLoaded` explicitly only when needed.
-Idle and active events with a previous `notLoaded` state are excluded by default, including terminal idle events.
-Use `--include-previous-not-loaded` to include that activity under the selected status filters.
-Loading activity does not establish completion.
-Filtered states remain recorded, so a subsequent `active`-to-`idle` completion remains observable.
-Fresh failed turns and thread systemError events bypass this previous-notLoaded activity filter because failures can precede observed active states.
-Those failures still follow their name, status, and unknown-previous filters.
-Unnamed threads are excluded by default, including their failed turns and thread systemError events.
-Use `--include-unnamed` only when the assignment needs unnamed thread activity, including child failures.
-Retain the existing status and previous-state filters.
-Names must contain a non-whitespace character.
-Unnamed child failures describe excluded threads, so they do not bypass name selection.
-Transport, inspection, and capability diagnostics remain visible independently of thread name and status filters.
+After the deadline, verify that the assignment and lease remain active and the old watch has stopped.
+Re-arm one owned watch with the same authorized selection.
+Avoid overlapping watches and automatic restart loops.
 
 ## Stop owned watches
 
-Stop the owned explicit watch through the host's native task or process cancellation tool when its assignment completes, lease expires, targets are retired, or monitoring is cancelled.
-SIGINT, SIGTERM, and the executable deadline also close its socket and exit successfully.
-Socket loss ends the monitor with exit code 1 instead of reconnecting.
-Inspect the reported transport failure and re-arm only after the authorized connection is available again.
+Stop the owned watch through the host's task cancellation tool when the assignment ends, the lease expires, the targets retire, or monitoring is cancelled.
+SIGINT, SIGTERM, and the executable deadline end the watch successfully, including during initialization.
+Cancellation closes the event and inspection sockets and releases pending stdout writes.
+The monitor never reconnects or polls.
+After socket loss, inspect the failure and re-arm only once the authorized connection is available.
 
 ## Interpret status events
 
-Each stdout line is one JSON event.
-`threadStatus` includes `threadId`, `threadName`, `status`, and `previous`.
-Startup statuses and terminal turns establish silent baselines, so existing idle states and historical failures produce no default events.
-Events with `previous: null` remain excluded by default, including newly observed wildcard threads.
-Use `--include-initial` for unknown-previous events and diagnostic startup status snapshots.
-This opt-in never replays historical turn results.
-Use `--status notLoaded` independently to select current notLoaded events.
-Name selection, both previous-state categories, and current notLoaded selection require independent opt-ins.
-Neither previous-state opt-in selects current notLoaded events, and current-status selection does not enable either previous-state category.
-The previous-notLoaded opt-in leaves startup baselines silent.
-Native metadata reads supply the current thread name, including renames.
-Explicitly included unnamed events use null when absent.
-Naming a thread later does not replay suppressed statuses or terminal outcomes.
-The ready-to-use Monitor input inherits the executable's named-thread default.
-Unchanged states remain quiet.
-The native statuses describe the thread as follows.
+Each stdout line contains one JSON event.
+A `threadStatus` event reports `threadId`, `threadName`, `status`, and `previous`.
+The monitor reads the current name at emission, including renames.
+With `--include-unnamed`, a missing name appears as null and empty or whitespace-only names stay as strings.
 
-- `active` means work is running.
-- `idle` means the thread stopped being active.
-- `notLoaded` means the thread left daemon memory.
+An `active` thread has work in progress.
+An `idle` thread has stopped being active.
+Use the event to trigger a fresh tail and receipt check before claiming delivery or completion.
+An idle or loading transition alone cannot establish success.
 
-An idle event alone does not prove successful completion or delivery.
-Use events to trigger fresh tail reads instead of polling thread status.
-Read the tail and receipts before claiming either.
+Startup reads establish silent baselines for status and terminal identity.
+Initial status reads exclude turn history.
+The monitor buffers notifications received during initialization and tracks their arrival per thread.
+Only startup observations can override a matching silent terminal baseline.
+Confirmed historical results and repeated observations of the same state or terminal turn stay quiet.
+A separate read-only inspection socket lets reads complete when stdout backpressure pauses event intake.
 
 ## Interpret terminal events
 
-`turnError` has `status: "failed"`, `threadId`, `turnId`, and the native `error` when available.
-Later idle inspections, terminal completion, and non-retrying error notifications can report new failures.
-The initial latest-turn read only establishes deduplication state.
-Fresh terminal notifications and status-only active-to-idle changes received during initialization remain observable under the configured filters.
-An in-flight native status snapshot can establish the preceding state when it differs from the first buffered status.
-Native completion timing keeps confirmed pre-launch turns silent during those races and in buffered terminal broadcasts, including turns older than the baseline.
-Per-thread ingress observations preserve unaffected baselines and correlate startup events buffered behind backpressure.
-Later terminal notifications deduplicate against the silent historical baseline.
-Suppressed historical payloads do not replace fresh terminal identities before later idle inspections.
-When a thread rejects paginated turn reads as unsupported, the monitor uses `thread/read` for that thread and keeps reporting failed turns.
-Other threads keep the paginated read.
-A thread whose rollout file is still empty or whose history is not materialized yet has its inspection deferred to its next status change instead of reporting an error.
-At most 128 threads stay deferred.
-The oldest deferred thread is dropped silently past that cap and its inspection resumes at its next idle transition.
-A thread leaving daemon memory is dropped from the deferral immediately.
-A thread using the fallback turn read loads its full turn history on each idle transition, so that read's cost grows with the thread's length.
-Distinct failed turns each emit an event, including consecutive failures with no native status change.
-The same failed turn is not repeated.
-New completed or interrupted turns emit `turnCompleted` with status `idle`, native `turnStatus`, and their exact `turnId`.
-Terminal events follow name, status, and previous-state filters, including the failure exception for previous notLoaded states.
-Each terminal event includes `finalMessage` from the corresponding turn's last agent message marked `final_answer`.
-Missing final answers or unknown phases use null, without substituting progress or an earlier turn's answer.
-Native item reads follow every page for that turn, with correlated full-history fallback when unsupported.
-Messages remain complete, without truncation or retained message caches.
-Final-message read failures preserve selected events and native failures, reporting `enrichmentError` and null for unavailable values.
-Failed name reads produce an `inspection` diagnostic by default because the name cannot be established.
-Its `sourceEvent` identifies the original event, with `turnId` and `nativeError` retained when available.
-With `--include-unnamed`, failed name reads preserve the original event with null `threadName` and `enrichmentError`.
-Suppressed unnamed terminal events do not fetch final messages.
-Transient native errors marked `willRetry` are not terminal failures.
-For errors such as `model_not_found`, preserve the native details, inspect the affected thread, and report the failed turn before changing the model or retrying under the current assignment.
+| Event | Meaning |
+| --- | --- |
+| `turnCompleted` | A completed or interrupted turn reports `status: "idle"`, the exact `turnId`, and native `turnStatus`. |
+| `turnError` | A failed turn reports `status: "failed"`, the thread and turn IDs, and the native error when available. |
+
+The monitor checks the latest turn on idle transitions and listens for terminal notifications and errors.
+Consecutive failures with different turn IDs can appear without a status change.
+Errors marked `willRetry` are transient.
+For errors such as `model_not_found`, preserve the native details and inspect the affected thread.
+Report the failure before changing the model or retrying under the assignment.
+
+`finalMessage` contains only the corresponding turn's last agent message marked `final_answer`.
+A missing answer or unknown phase yields null.
+The monitor reads all item pages for that turn, falling back to matching full-history reads if necessary.
+It neither truncates nor caches final messages.
+Suppressed unnamed events skip this read.
+If the read fails, the event keeps any native failure and reports `enrichmentError` with unavailable values set to null.
+
+### Handle incomplete history
+
+If a thread rejects `thread/turns/list` as unsupported, only that thread switches to `thread/read` with turn history.
+Each subsequent idle transition reads its full history, so inspection costs grow with thread length.
+If both methods fail as unsupported, terminal notifications can still report failures.
+
+An empty or unmaterialized rollout defers inspection until the thread's next status change.
+The monitor tracks up to 128 deferred threads.
+It drops the oldest entry silently at capacity and inspects that thread at its next idle transition.
+Leaving daemon memory clears the deferral immediately.
 
 ## Distinguish error sources
 
-A native `threadStatus` with `systemError` describes that thread's state.
-An `inspection` event with `systemError` describes a failed read and leaves other selected threads running.
-A `capability` event with `systemError` and `threadId: null` appears once per run when a thread supports no turn read.
-Terminal notifications still report failures.
-A `transport` event with `systemError` and `threadId: null` describes the monitor connection and ends the process.
-Startup configuration and initialization failures also use `transport` and exit with code 1.
-Server-initiated requests cannot become status or completion events.
+Transport, inspection, and capability diagnostics remain visible regardless of name and status filters.
+Server-initiated requests never become status or completion events.
 
-Monitor deadlines and cancellation behavior follow the [Claude Code Monitor contract](https://code.claude.com/docs/en/tools-reference#monitor-tool).
-The packaged workflow, explicit selection, and re-arm ownership rules are local plugin requirements.
+| Event with `systemError` | What to do |
+| --- | --- |
+| `threadStatus` | Inspect the affected thread's native state. |
+| `inspection` | Check the failed read while other watches continue. |
+| `capability` | Check turn-read support after this once-per-run diagnostic with a null thread ID. |
+| `transport` | Check configuration, initialization, or socket loss after the monitor exits with code 1 and a null thread ID. |
+
+An initial loaded-list failure has a null thread ID and leaves wildcard broadcasts running.
+A repeated pagination cursor raises an inspection error without discarding threads already found.
+
+When a name read fails, the default `inspection` event identifies the `sourceEvent` and retains `turnId` and `nativeError` when available.
+With `--include-unnamed`, the monitor preserves the original event with a null `threadName` and an `enrichmentError`.

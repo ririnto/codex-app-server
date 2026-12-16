@@ -1,53 +1,56 @@
 # Native thread retirement
 
-Retire only the exact authorized thread after its pending work ends and its owner releases the lease.
-Read its latest request and outcome before deciding that it is complete.
-Resolve delivery receipts before retiring a thread.
-Check descendants, active queue deliveries, native writer ownership, and consumers of associated worktrees.
-Preserve the current thread, unfinished work, unique uncommitted content, recovery state, and required transcripts.
-Establish the installed command's complete affected set, including any descendants changed by its backend.
-Require authority and preservation evidence for every affected identity before archive or delete.
-Preserve the thread when descendant coverage, ownership, or native effects remain unknown.
+Retire only an authorized thread whose work has ended and whose writer has released it.
+Keep the current thread and any unfinished work.
+
+## Check ownership and scope
+
+1. Read the latest request and outcome, then resolve pending queue receipts.
+2. Inspect the installed `codex archive --help` and `codex delete --help` for the operations you need.
+3. Identify all affected threads, including descendants the backend may change.
+4. Check each thread's writer, queued work, and authority for the proposed action.
+5. Identify worktree consumers and preserve unique changes, transcripts, and recovery state.
+
+If the affected set, ownership, preservation, or native effects remain uncertain, keep the thread and report the gap.
 
 ## Archive before deletion
 
-Inspect the installed `codex archive --help` and `codex delete --help` before choosing native commands.
-Use the same daemon and transport that own the inspected thread.
-For a custom socket, pass `--remote unix://SOCKET_PATH` using the `CODEX_APP_SERVER_SOCKET` path.
-Keep exact private thread IDs and socket paths in transient execution context, not tracked files or reports.
-The plugin refuses archive, unarchive, and delete through raw and generated MCP tools.
+Use the native CLI with the same daemon and transport you inspected.
+The plugin refuses archive, unarchive, and delete through MCP.
+For a custom socket, use `--remote unix://SOCKET_PATH` with the path from `CODEX_APP_SERVER_SOCKET`.
+Keep private IDs and socket paths out of tracked files and reports.
 
 ```sh
 codex archive --remote unix:// AUTHORIZED_THREAD_ID
 ```
 
-Read back exact native metadata and the archived inventory before any deletion.
-Verify the archive outcome for every affected descendant.
-The parent's archive receipt alone does not establish the outcome for its descendants.
-Use `codex_methods` to inspect the current `thread/list` schema.
-Use the discovered native tool to list archived threads.
-Preserve an archive refusal and let the owning host release its writer instead of bypassing the lock.
-An archive receipt does not prove filesystem removal or release every associated resource.
+If a writer blocks the archive, preserve the refusal and wait for that host to release the thread.
+Inspect the current `thread/list` schema with `codex_methods`, then use the native tool to list archived threads.
+Check the metadata and archived inventory for the exact parent and each affected descendant.
+A parent receipt alone cannot establish descendant outcomes or filesystem cleanup.
+For an authorized restore, check `codex unarchive --help`, use the same transport, and verify the restored identity in the active inventory.
 
 ## Delete authorized threads
 
-Only after explicit human authority covers permanent deletion, confirm that the transcript and recovery state are no longer needed.
-Deletion authority must cover each affected descendant as well as the selected parent.
-Preserve any action-time confirmation required by the installed native command.
+Proceed only after verifying the archive and obtaining explicit human authority for permanent deletion of every affected identity.
+Confirm that nobody needs the transcripts or recovery state.
+Preserve any action-time confirmation the installed CLI requires.
 
 ```sh
 codex delete --remote unix:// AUTHORIZED_THREAD_ID
 ```
 
-Verify every affected identity's absence in fresh active and archived inventories after deletion.
-Distinguish a verified not-found result from a transport, permission, or database error.
-Check that protected threads and preserved associations remain accessible.
-Report unverified effects instead of claiming successful permanent deletion.
+Verify that every affected identity is absent from fresh active and archived inventories.
+Verify that protected threads and preserved associations remain accessible.
+A transport, permission, or database error leaves the result unverified.
+Report any effects you could not confirm.
 
 ## Retire associated resources
 
-Thread archive and delete do not authorize Project, Session, attachment, or physical worktree deletion.
-Apply each resource's native lifecycle contract and ownership checks separately.
-For a completed task-owned worktree, prove its required source is reachable from retained Git before physical removal.
-Check dirty, untracked, and required ignored files plus active process consumers before retiring it.
-Stop only task-owned watchers and descendants, then verify termination and socket closure.
+Thread retirement grants no authority to delete a Project, Session, attachment, or physical worktree.
+Check ownership and the native lifecycle contract for each resource separately.
+
+Before removing a completed task's worktree, verify that retained Git history contains all required source.
+Check dirty, untracked, and required ignored files and identify active process consumers.
+Stop only task-owned watchers and descendants.
+Verify that their processes have ended and their sockets have closed.

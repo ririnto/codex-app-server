@@ -1,93 +1,112 @@
 # Codex App-Server contributor instructions
 
-Keep the plugin scoped to guarded MCP access and read-only status monitoring of the existing Codex app-server.
-Use [README.md](README.md) for installation and runtime contracts and [CONTRIBUTING.md](CONTRIBUTING.md) for delivery and verification.
-Consumer guidance is separate in `skills/thread-control/` and the MCP tool descriptions.
-These instructions govern contributors and are not injected into consumer sessions.
+Keep this plugin limited to guarded MCP access and read-only monitoring of an existing Codex app-server.
+Check [README.md](README.md) for installation and runtime contracts.
+Follow [CONTRIBUTING.md](CONTRIBUTING.md) for verification, review, and delivery.
+
+These instructions apply to contributors.
+Consumer sessions load tool descriptions and the [thread-control skill](skills/thread-control/SKILL.md) separately.
+Keep each entry point usable without this file.
 
 ## Maintain the repository
 
-Keep root runtime entry points, supporting code in `lib/`, release gates in `release/`, lint tooling in `rules/`, disposable fixtures in `tests/`, and GitHub automation in `.github/`.
-Keep native monitor registration in `monitor.ts` and `lib/monitor.ts`.
-Keep consumer workflows in `skills/` and declare that directory in the Claude Code plugin manifest.
-Keep executable skill helpers in the owning skill's `scripts/` directory instead of adding top-level `scripts/`, `tools/`, or `bin/` directories.
-Move consumers and remove superseded paths together.
+Keep runtime entry points at the root and supporting code in `lib/`.
+Place release gates in `release/`, lint tooling in `rules/`, disposable fixtures in `tests/`, and GitHub automation in `.github/`.
+Keep consumer workflows under the [manifest's skills directory](.claude-plugin/plugin.json).
+Put executable skill helpers in the owning skill's `scripts/` directory.
+Avoid top-level `scripts/`, `tools/`, and `bin/` directories.
 Resolve packaged resources relative to the executing module.
-Use Ultracite as the only caller of Oxlint and Oxfmt.
-Use `.yaml` unless the consuming platform needs another extension.
+Migrate callers and remove superseded paths in the same change.
 
-Use the declared Node.js and pnpm versions and run `pnpm install` after dependency changes.
-Share development versions through caret `^x.y.z` ranges in the pnpm catalog.
-Never pin versions with a commit hash.
-Keep npm-compatible runtime dependency versions in `package.json` so packaging needs no workspace configuration.
-Prefer maintained LTS lines, then stable releases, and reuse existing tools before adding dependencies.
-Use existing Node.js, pnpm, and lint tools before adding packages or custom implementations.
-Declare Husky as a catalog-backed development dependency, run `husky` and the package build from `prepare`, and keep real hooks under `.husky/`.
-Have the hooks invoke the package's pre-commit and pre-push scripts.
-Do not disable rules, add suppressions, or weaken checks to land a change.
-Keep explicit Markdownlint ignores empty unless `.gitignore` cannot cover a concrete file.
-Keep `.markdownlint-cli2.jsonc` set to `gitignore: true` and compact table-column style.
+Use [the declared toolchain](package.json) and run `pnpm install` after dependency changes.
+Reuse Node.js, pnpm, and existing lint tools before adding dependencies or custom implementations.
+Prefer maintained LTS lines, then stable releases.
+Use caret ranges in the [pnpm catalog](pnpm-workspace.yaml) for development dependencies, including Husky.
+Keep runtime dependency ranges npm-compatible in `package.json` so packaging works outside the workspace.
+Never pin versions to commit hashes.
+
+Keep Husky setup before the build in `prepare` and reserve stdout for protocol messages.
+Have the hooks in `.husky/` invoke the package's pre-commit and pre-push scripts.
+Run Oxlint and Oxfmt only through Ultracite.
+Fix failures without disabling rules, adding suppressions, or weakening checks.
+
+Use `.yaml` unless the consumer requires another extension.
 Sort configuration keys without changing array order or values.
+Preserve [Markdownlint's](.markdownlint-cli2.jsonc) compact tables and `.gitignore` handling.
+Add an explicit ignore only for a concrete file that `.gitignore` cannot cover.
 
 ## Preserve behavior
 
-Change production code for a real requirement or defect and add abstractions only for a requirement or a second production caller.
-Test public interfaces without production test seams, and test issue-form behavior without pinning descriptive prose.
-Inline single uses and prefer condition inversion only when types, cost, evaluation order, effects, timing, and cleanup stay unchanged.
-Preserve evaluation order, side effects, cost, inferred types, overload selection, lazy execution, and callback contracts.
-Preserve exceptions, captured snapshots, resource lifetimes, cancellation, and cleanup semantics.
-Preserve regex behavior, including optional matches, offsets, iteration, and replacement semantics, and refer to captures by name in reads, backreferences, and replacements.
+Change production code for a requirement or defect.
+Introduce an abstraction only for an explicit requirement or a second production caller.
+Prefer immutable bindings and keep function bodies free of explanatory comments and blank lines.
+
+Inline single uses and invert conditions only when the change preserves all of the following.
+
+- Inferred types, overload selection, and callback contracts.
+- Evaluation order, cost, lazy execution, side effects, and captured snapshots.
+- Exception timing, async ordering, cancellation, resource lifetimes, and cleanup.
+
 Prefer a parser or literal operation when it expresses the behavior more clearly.
-Keep function bodies free of explanatory inline comments and blank lines.
-Prefer immutable bindings and preserve exception timing, async ordering, and cleanup semantics.
+For regular expressions, preserve optional matches, offsets, iteration, and replacements.
+Use named captures for reads, backreferences, and replacements.
 
 ## Write guidance
 
-Write concise English, use lists for scannable enumerations, and keep conditions next to their actions.
-Apply the Markdown prose conventions to unlinted guidance too.
-Write complete prose sentences, one sentence per source line, and separate paragraphs with blank lines.
-Do not join sentences with semicolons or use em dashes.
-Use at most one sentence per table cell.
-Use ASCII diagrams and verify local Markdown links.
+Write concise English and put each condition beside the action it controls.
+Use lists for choices or steps and ASCII for diagrams.
+Apply the [Markdown conventions](.markdownlint-cli2.jsonc) to unlinted guidance too.
+Put each complete sentence on its own source line and leave a blank line between paragraphs.
+Use one sentence at most per table cell and avoid em dashes and semicolon joins.
+
 Preserve technical meaning, permissions, code, metadata, examples, exact quotations, licenses, and required table syntax.
-Cite official vendor documentation for technical claims and distinguish local rules from host contracts.
-Record redistributed or adapted material in `THIRD_PARTY_NOTICES.md`.
-When editing instructions, identify audience, loading point, canonical home, and completion evidence.
-Separate instructions, evidence, and examples without assuming that independently loaded contexts see each other.
+Cite official vendor documentation for host behavior and identify local policy separately.
+Record redistributed or adapted material in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+For each instruction, identify its audience, loading point, canonical home, and completion evidence.
+Keep instructions distinct from examples and evidence.
+Check local links in the context where the reader opens them.
 
 ## Validation
 
-Run `pnpm check` for mixed changes or use named `check:*` commands when unchanged checks have valid proof.
-Run `claude plugin validate .` and `claude plugin validate .claude-plugin/plugin.json` after packaged-content changes.
-Exercise native behavior with the existing disposable socket fixtures, without mutating a live daemon.
-Extend the existing disposable-socket tests for schema conversion, filtering, fallback, and guarded behavior.
-Check cleanup for every changed lifecycle boundary, including partial startup, repeated shutdown, and cancellation.
-Check process, transport, listener, timer, queue, and temporary-directory cleanup on changed lifecycle boundaries.
-Make startup, shutdown, cancellation, and retry operations idempotent after partial setup, so repeated cleanup converges without orphaning owned resources.
+Run `pnpm check` for mixed changes.
+Use named `check:*` commands for a bounded change only when [unchanged checks have valid evidence](CONTRIBUTING.md#verification).
+After packaged content changes, run both `claude plugin validate .` and `claude plugin validate .claude-plugin/plugin.json`.
+
+Exercise public interfaces without adding production test seams.
+Check issue-form behavior independently of descriptive prose.
+Extend the disposable socket tests for schema conversion, filtering, fallbacks, and guarded behavior.
+Never mutate a live daemon in tests.
+
+For each changed lifecycle boundary, test partial startup, cancellation, retries, and repeated shutdown.
+Verify cleanup of owned processes, transports, listeners, timers, queues, and temporary directories.
+Make repeated startup, shutdown, cancellation, and retries safe after partial setup.
 
 ### Report performance
 
 Lead with faster, slower, no measurable difference, or inconclusive.
-Verify timed work and output correctness, count failures, and report units, run count, range, and the limiter.
-Alternate at least five runs per side for comparisons and report each median and range under production-equivalent settings.
-Check results against physical and work limits.
-Measure the user-visible path and express micro measurements as its share.
-Label a one-run ballpark and call the result inconclusive when a side is untuned or correctness, timed work, or the limiter is unknown.
+Verify the timed work and output, count failures, and check results against physical and work limits.
+Alternate at least five production-equivalent runs per side.
+Report units, run counts, medians, ranges, and the limiting factor.
+Measure the user-visible path and express smaller measurements as a share of that path.
+Label a single run as a ballpark.
+Report an inconclusive result if either side is untuned or correctness, timed work, or the limiter is unknown.
 
 ## Review native policy and lifecycle
 
-Keep method policy in `lib/policy.ts`, including refusals, native CLI routing, and usage rules.
-Review `READ_ONLY_METHODS` and the annotations in `lib/catalog.ts` before classifying an unfamiliar method as read-only.
-Generate protocol schemas from the installed CLI rather than committing a snapshot.
-Use native host tool search instead of building another dispatch or paging layer.
+Keep refusals, native CLI routing, and usage policy in [lib/policy.ts](lib/policy.ts).
+Review `READ_ONLY_METHODS` and its [tool annotations](lib/catalog.ts) before classifying a new method as read-only.
+Generate protocol schemas from the installed CLI and keep snapshots out of Git.
 Share concurrent generation and successful schema caches between discovery and native validation.
-Keep reviewed curated adapter enums and use `model/list` for general model discovery.
-Preserve curated adapters and their guards alongside native methods.
+Use native host tool search without adding dispatch or paging layers.
+Keep curated adapters, reviewed enums, and guards alongside native tools.
+Use `model/list` for general model discovery.
 
-Retain connection ownership through native command, watch, and queue lifecycles.
-Propagate cancellation and retire owned sockets, listeners, and identifiers when operations or MCP transport end.
-Keep active-turn inspection and expected turn IDs in the curated steering tools.
-Keep watches on the native Claude Code Monitor contract, without ad-hoc watchers or thread resume.
-Keep explicit watch setup, re-arm, and stop guidance in `skills/thread-control/`.
-Keep the thread-control skill and its conditional monitor setup self-contained in `skills/thread-control/`.
-Preserve valid Agent Skills frontmatter and manifest registration.
+Retain connection ownership for the lifetime of each command, watch, or queue.
+Propagate cancellation and retire owned sockets, listeners, and identifiers when the operation or MCP transport ends.
+Keep active-turn inspection and expected turn IDs in curated steering tools.
+
+Keep monitor registration in [monitor.ts](monitor.ts) and [lib/monitor.ts](lib/monitor.ts).
+Use the native Claude Code Monitor contract without custom watchers or thread resume.
+Keep explicit setup, re-arm, and stop instructions in the [packaged monitor reference](skills/thread-control/references/monitor.md).
+Preserve Agent Skills frontmatter, manifest registration, and the skill's ability to run using only its bundled resources.
