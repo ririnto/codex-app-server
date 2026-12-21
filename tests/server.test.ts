@@ -17,6 +17,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { PassThrough, Writable } from "node:stream";
 import { suite, test } from "node:test";
+import type { TestFn, TestOptions } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -659,8 +660,26 @@ await test("monitor backpressure stops notification work and cancellation releas
 
 const concurrency = Math.max(1, Math.floor(availableParallelism() / 2));
 
-const mcpTests = () => {
-  void test("lists self-describing curated tools and dispatches a thread list request", async (t) => {
+type RegisterTest = (
+  name: string,
+  optionsOrTest: TestOptions | TestFn,
+  implementation?: TestFn
+) => void;
+
+const defineTests = (define: (register: RegisterTest) => void) => async () => {
+  const pending: Promise<void>[] = [];
+  define((name, optionsOrTest, implementation) => {
+    pending.push(
+      typeof optionsOrTest === "function"
+        ? test(name, optionsOrTest)
+        : test(name, optionsOrTest, implementation)
+    );
+  });
+  await Promise.all(pending);
+};
+
+const mcpTests = (it: RegisterTest) => {
+  it("lists self-describing curated tools and dispatches a thread list request", async (t) => {
     const { client, requests } = await fixture(t, ({ reply }) => {
       reply({
         data: [{ id: "fixture-thread", preview: "Fixture", source: "exec" }]
@@ -686,7 +705,7 @@ const mcpTests = () => {
     assert.equal(requests.at(-1)?.method, "thread/list");
   });
 
-  void test("installed package executables dispatch MCP requests and report thread status", async (t) => {
+  it("installed package executables dispatch MCP requests and report thread status", async (t) => {
     const temporary = await mkdtempDisposable("/tmp/local-mcp-package-");
     const directory = temporary.path;
     t.after(temporary.remove.bind(temporary));
@@ -1010,7 +1029,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("preserves MCP tool images and structured content with a null error flag", async (t) => {
+  it("preserves MCP tool images and structured content with a null error flag", async (t) => {
     const image = {
       data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
       mimeType: "image/png",
@@ -1037,7 +1056,7 @@ const mcpTests = () => {
     });
   });
 
-  void test("preserves the content and flag of an MCP tool error", async (t) => {
+  it("preserves the content and flag of an MCP tool error", async (t) => {
     const { client } = await fixture(t, ({ message, reply }) => {
       reply(
         message.method === "thread/start"
@@ -1058,7 +1077,7 @@ const mcpTests = () => {
     });
   });
 
-  void test("reports a proxy socket loss as an MCP tool error", async (t) => {
+  it("reports a proxy socket loss as an MCP tool error", async (t) => {
     const { client } = await fixture(t, ({ message, reply, ws }) => {
       if (message.method === "thread/start") {
         reply({ thread: { id: "fixture-ephemeral" } });
@@ -1076,7 +1095,7 @@ const mcpTests = () => {
     });
   });
 
-  void test("starts a new thread's first turn directly, while existing threads resume", async (t) => {
+  it("starts a new thread's first turn directly, while existing threads resume", async (t) => {
     const { client, requests } = await fixture(t, ({ message, reply }) => {
       if (message.method === "thread/start") {
         reply({ thread: { id: "fixture-new" } });
@@ -1112,7 +1131,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("codex_start reports the created thread when naming fails", async (t) => {
+  it("codex_start reports the created thread when naming fails", async (t) => {
     const { client, requests } = await fixture(t, ({ message, reply, ws }) => {
       if (message.method === "thread/start") {
         reply({ thread: { id: "fixture-new" } });
@@ -1143,7 +1162,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("codex_start reports the created thread when the first turn response is lost", async (t) => {
+  it("codex_start reports the created thread when the first turn response is lost", async (t) => {
     const { client, requests } = await fixture(t, ({ message, reply, ws }) => {
       if (message.method === "thread/start") {
         reply({ thread: { id: "fixture-new" } });
@@ -1169,7 +1188,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("rejects non-positive page and trailing counts before opening a daemon connection", async (t) => {
+  it("rejects non-positive page and trailing counts before opening a daemon connection", async (t) => {
     const { client, requests } = await fixture(t, ({ reply }) => {
       reply({ thread: { turns: [{ id: "old" }, { id: "new" }] } });
     });
@@ -1196,7 +1215,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("failed and interrupted waited sends return no final message", async (t) => {
+  it("failed and interrupted waited sends return no final message", async (t) => {
     const diagnostic = {
       codexErrorInfo: "usageLimitExceeded",
       message: "Fixture diagnostic"
@@ -1263,7 +1282,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("generated completion interleavings return only the requested turn", async (t) => {
+  it("generated completion interleavings return only the requested turn", async (t) => {
     let current = 0;
     const { client } = await fixture(t, ({ message, reply, ws }) => {
       if (message.method === "turn/start") {
@@ -1329,7 +1348,7 @@ const mcpTests = () => {
     await checkInterleaving();
   });
 
-  void test("reports wait timeout and socket closure during a turn", async (t) => {
+  it("reports wait timeout and socket closure during a turn", async (t) => {
     let drop = false;
     const { client } = await fixture(t, ({ message, reply, ws }) => {
       if (message.method === "turn/start") {
@@ -1359,7 +1378,7 @@ const mcpTests = () => {
   });
 
   for (const failure of ["close", "frame"]) {
-    void test(`fails pending requests promptly on ${failure} and survives the connection failure`, async (t) => {
+    it(`fails pending requests promptly on ${failure} and survives the connection failure`, async (t) => {
       let mode = failure;
       const { client } = await fixture(t, ({ reply, ws }) => {
         if (mode === "close") {
@@ -1382,7 +1401,7 @@ const mcpTests = () => {
     });
   }
 
-  void test("closes rejected initialization connections and keeps reset-credit refusal offline", async (t) => {
+  it("closes rejected initialization connections and keeps reset-credit refusal offline", async (t) => {
     const { client, connections, requests } = await fixture(
       t,
       ({ message, ws }) => {
@@ -1416,7 +1435,7 @@ const mcpTests = () => {
     });
   });
 
-  void test("steers and interrupts only an in-progress last turn with its ID filled in", async (t) => {
+  it("steers and interrupts only an in-progress last turn with its ID filled in", async (t) => {
     let status = "inProgress";
     const { client, requests } = await fixture(t, ({ message, reply }) => {
       if (message.method === "thread/read") {
@@ -1475,7 +1494,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("sends thin thread requests for fork, rename, goal, loaded list, and compaction", async (t) => {
+  it("sends thin thread requests for fork, rename, goal, loaded list, and compaction", async (t) => {
     const { client, requests } = await fixture(t, ({ message, reply }) => {
       reply(
         message.method === "thread/fork" ? { thread: { id: "forked" } } : {}
@@ -1539,7 +1558,7 @@ const mcpTests = () => {
     ]);
   });
 
-  void test("codex_fork reports the created fork when naming fails", async (t) => {
+  it("codex_fork reports the created fork when naming fails", async (t) => {
     const { client, requests } = await fixture(t, ({ message, reply, ws }) => {
       if (message.method === "thread/fork") {
         reply({ thread: { id: "fixture-fork" } });
@@ -1569,7 +1588,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("goal setter forwards empty objectives and preserves native rejection", async (t) => {
+  it("goal setter forwards empty objectives and preserves native rejection", async (t) => {
     const { client, requests } = await fixture(t, ({ message, reply, ws }) => {
       if (
         message.method === "thread/goal/set" &&
@@ -1612,7 +1631,7 @@ const mcpTests = () => {
     });
   });
 
-  void test("derives every native tool with exact parameter schemas and conservative annotations", async (t) => {
+  it("derives every native tool with exact parameter schemas and conservative annotations", async (t) => {
     const { client, requests } = await fixture(
       t,
       ({ reply }) => {
@@ -1696,7 +1715,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("discovers definition-free catalogs with namespace-boundary filtering", async (t) => {
+  it("discovers definition-free catalogs with namespace-boundary filtering", async (t) => {
     const { client } = await fixture(
       t,
       ({ reply }) => {
@@ -1763,7 +1782,7 @@ const mcpTests = () => {
     ]
   ];
   for (const [name, catalog] of invalidCatalogs) {
-    void test(`rejects a generated schema with an invalid ${name} value`, async (t) => {
+    it(`rejects a generated schema with an invalid ${name} value`, async (t) => {
       const { client, requests } = await fixture(
         t,
         ({ reply }) => {
@@ -1781,7 +1800,7 @@ const mcpTests = () => {
     });
   }
 
-  void test("accepts boolean generated definitions and request properties", async (t) => {
+  it("accepts boolean generated definitions and request properties", async (t) => {
     const { client, requests } = await fixture(
       t,
       ({ reply }) => {
@@ -1811,7 +1830,7 @@ const mcpTests = () => {
     assert.equal(requests.at(-1)?.method, "future/read");
   });
 
-  void test("preserves boolean property schema semantics in SDK-compatible input schemas", async (t) => {
+  it("preserves boolean property schema semantics in SDK-compatible input schemas", async (t) => {
     const { client, requests } = await fixture(
       t,
       ({ reply }) => {
@@ -1858,7 +1877,7 @@ const mcpTests = () => {
     });
   });
 
-  void test("wraps null and union parameters without changing native validation or dispatch", async (t) => {
+  it("wraps null and union parameters without changing native validation or dispatch", async (t) => {
     const nullParams = { type: "null" };
     const unionParams = {
       oneOf: [
@@ -1930,7 +1949,7 @@ const mcpTests = () => {
     assert.equal(requests.length, before);
   });
 
-  void test("maps ambiguous and reserved names uniquely and stably across catalog changes", async (t) => {
+  it("maps ambiguous and reserved names uniquely and stably across catalog changes", async (t) => {
     const methods = [
       "thread/goal/get",
       "a/b",
@@ -1986,7 +2005,7 @@ const mcpTests = () => {
     assert.ok(!names.includes(last.tool));
   });
 
-  void test("propagates daemon active-turn and writer refusals without retrying", async (t) => {
+  it("propagates daemon active-turn and writer refusals without retrying", async (t) => {
     await Promise.all(
       ["thread/resume", "turn/start"].map(async (method) => {
         const { client, requests } = await fixture(
@@ -2027,7 +2046,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("queues active sends and delivers fresh turns in order, buffering early completion", async (t) => {
+  it("queues active sends and delivers fresh turns in order, buffering early completion", async (t) => {
     const threadId = "fixture-queued";
     const turns = [{ id: "active", status: "inProgress" }];
     const delivered: string[] = [];
@@ -2158,7 +2177,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("generated queue batches deliver acknowledged messages once in insertion order", async (t) => {
+  it("generated queue batches deliver acknowledged messages once in insertion order", async (t) => {
     let threadId = "";
     let turns = [{ id: "active", status: "inProgress" }];
     let delivered: string[] = [];
@@ -2270,7 +2289,7 @@ const mcpTests = () => {
     await checkBatch(0);
   });
 
-  void test("default steering queues and a known response.interrupt failure avoids explicit steering", async (t) => {
+  it("default steering queues and a known response.interrupt failure avoids explicit steering", async (t) => {
     const turns = [
       {
         error: {
@@ -2328,7 +2347,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("detects unsupported steering responses and does not retry an ambiguous write", async (t) => {
+  it("detects unsupported steering responses and does not retry an ambiguous write", async (t) => {
     const { client, requests } = await fixture(t, ({ message, reply, ws }) => {
       if (message.method === "thread/read") {
         reply({
@@ -2379,7 +2398,7 @@ const mcpTests = () => {
     });
   });
 
-  void test("unsupported-thread memory evicts the oldest IDs and retains recent queue fallbacks", async (t) => {
+  it("unsupported-thread memory evicts the oldest IDs and retains recent queue fallbacks", async (t) => {
     const { client, requests } = await fixture(t, ({ message, reply, ws }) => {
       if (message.method === "thread/read") {
         reply({
@@ -2467,7 +2486,7 @@ const mcpTests = () => {
     });
   });
 
-  void test("queue connection loss refuses undelivered messages without reconnecting", async (t) => {
+  it("queue connection loss refuses undelivered messages without reconnecting", async (t) => {
     const { client, connections, requests } = await fixture(
       t,
       ({ message, reply }) => {
@@ -2520,7 +2539,7 @@ const mcpTests = () => {
   });
 
   for (const outcome of ["lost", "failed"] as const) {
-    void test(`queue summary distinguishes ${outcome} delivery without leaking payloads`, async (t) => {
+    it(`queue summary distinguishes ${outcome} delivery without leaking payloads`, async (t) => {
       const threadId = `private-thread-${outcome}`;
       const text = "private-message-body";
       const turnId = "private-turn-id";
@@ -2624,7 +2643,7 @@ const mcpTests = () => {
     ["active object status", { status: { type: "active" }, turns: [] }]
   ];
   for (const [name, initialThread] of uncertainThreads) {
-    void test(`send queues a turn while the native thread is ${name}`, async (t) => {
+    it(`send queues a turn while the native thread is ${name}`, async (t) => {
       let thread = initialThread;
       let started = 0;
       const { client, connections, requests } = await fixture(
@@ -2667,7 +2686,7 @@ const mcpTests = () => {
     });
   }
 
-  void test("queue waits for known turn status and retains a started receipt", async (t) => {
+  it("queue waits for known turn status and retains a started receipt", async (t) => {
     let turns: { id: string; status?: string }[] = [
       { id: "active", status: "inProgress" }
     ];
@@ -2736,7 +2755,7 @@ const mcpTests = () => {
     });
   });
 
-  void test("queue writer refusal stops the batch without retrying or forcing another writer", async (t) => {
+  it("queue writer refusal stops the batch without retrying or forcing another writer", async (t) => {
     let active = true;
     const { client, connections, requests } = await fixture(
       t,
@@ -2814,7 +2833,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("queue rechecks a replacement active turn before delivery", async (t) => {
+  it("queue rechecks a replacement active turn before delivery", async (t) => {
     let turns = [{ id: "original", status: "inProgress" }];
     const { client, connections, requests } = await fixture(
       t,
@@ -2858,7 +2877,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("refused server-initiated requests cannot wake queue delivery", async (t) => {
+  it("refused server-initiated requests cannot wake queue delivery", async (t) => {
     const { client, connections, requests } = await fixture(
       t,
       ({ message, reply }) => {
@@ -2914,7 +2933,7 @@ const mcpTests = () => {
     });
   });
 
-  void test("an idle send waiting for completion permits authorized interruption of its active turn", async (t) => {
+  it("an idle send waiting for completion permits authorized interruption of its active turn", async (t) => {
     let active = false;
     const { client, connections, requests } = await fixture(
       t,
@@ -2966,7 +2985,7 @@ const mcpTests = () => {
     assert.equal(statusResult.parse(sent.value).status, "interrupted");
   });
 
-  void test("validates native parameters and keeps non-client directions discovery-only", async (t) => {
+  it("validates native parameters and keeps non-client directions discovery-only", async (t) => {
     const { client, requests } = await fixture(
       t,
       ({ reply }) => {
@@ -3018,7 +3037,7 @@ const mcpTests = () => {
     assert.deepEqual(requests.at(-1)?.params, { extra: true, mode: "b" });
   });
 
-  void test("refreshes native tools and notifications on version and same-version schema changes", async (t) => {
+  it("refreshes native tools and notifications on version and same-version schema changes", async (t) => {
     const { client, generatedFile, requests, schemaFile, versionFile } =
       await fixture(
         t,
@@ -3148,7 +3167,7 @@ const mcpTests = () => {
     assert.equal(refused.error, true);
   });
 
-  void test("refuses policy-blocked calls before parameter validation or daemon access even without the CLI", async (t) => {
+  it("refuses policy-blocked calls before parameter validation or daemon access even without the CLI", async (t) => {
     const blockedMethods = [
       "thread/archive",
       "thread/unarchive",
@@ -3209,7 +3228,7 @@ const mcpTests = () => {
     assert.equal(requests.length, 0);
   });
 
-  void test("rejects discovery after valid generation fails catalog derivation", async (t) => {
+  it("rejects discovery after valid generation fails catalog derivation", async (t) => {
     const { client, schemaFile } = await fixture(
       t,
       ({ reply }) => {
@@ -3235,7 +3254,7 @@ const mcpTests = () => {
     assert.deepEqual(after.tools, before.tools);
   });
 
-  void test("cancels native calls during schema refresh before opening a socket", async (t) => {
+  it("cancels native calls during schema refresh before opening a socket", async (t) => {
     const { client, requests, versionFile } = await fixture(
       t,
       ({ reply }) => {
@@ -3257,7 +3276,7 @@ const mcpTests = () => {
     assert.equal(requests.length, 0);
   });
 
-  void test("cancellation closes a stalled native initialize connection without dispatching", async (t) => {
+  it("cancellation closes a stalled native initialize connection without dispatching", async (t) => {
     const { client, connections, requests } = await fixture(t, () => {}, {
       catalog: CATALOG,
       failInitialize: true
@@ -3304,7 +3323,7 @@ const mcpTests = () => {
     }))
   };
 
-  void test("forwards a null process ID for buffered commands", async (t) => {
+  it("forwards a null process ID for buffered commands", async (t) => {
     const expected = { exitCode: 0, stderr: "", stdout: "fixture" };
     const { client, connections, requests } = await fixture(
       t,
@@ -3330,7 +3349,7 @@ const mcpTests = () => {
     });
   });
 
-  void test("keeps interactive command follow-ups on their originating connection and returns streamed output", async (t) => {
+  it("keeps interactive command follow-ups on their originating connection and returns streamed output", async (t) => {
     let owner: WebSocket | undefined;
     let complete: ((value: unknown) => void) | undefined;
     const { client, connections, requests } = await fixture(
@@ -3417,7 +3436,7 @@ const mcpTests = () => {
     assert.equal(connections.size, 0);
   });
 
-  void test("cancelling an active native command releases its connection and process identifier", async (t) => {
+  it("cancelling an active native command releases its connection and process identifier", async (t) => {
     const { client, connections, requests } = await fixture(t, () => {}, {
       catalog: commandCatalog
     });
@@ -3462,7 +3481,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("keeps watch notifications live until native unwatch or MCP transport closure", async (t) => {
+  it("keeps watch notifications live until native unwatch or MCP transport closure", async (t) => {
     let owner: WebSocket | undefined;
     const { client, connections } = await fixture(
       t,
@@ -3527,7 +3546,7 @@ const mcpTests = () => {
     );
   });
 
-  void test("retains the last catalog atomically after a failed refresh and refuses stale validation", async (t) => {
+  it("retains the last catalog atomically after a failed refresh and refuses stale validation", async (t) => {
     const { client, requests, schemaFile } = await fixture(
       t,
       ({ reply }) => {
@@ -3628,8 +3647,8 @@ const monitorAtStartup = async (
   return running;
 };
 
-const monitorTests = () => {
-  void test("source monitor watches configured native transitions and classifies terminal failures", async (t) => {
+const monitorTests = (it: RegisterTest) => {
+  it("source monitor watches configured native transitions and classifies terminal failures", async (t) => {
     let status = "active";
     let turn: FixtureTurn = { id: "initial", status: "inProgress" };
     const { connections, requests, socket } = await socketFixture(
@@ -3738,7 +3757,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor excludes unloaded activity while preserving subsequent failure events", async (t) => {
+  it("monitor excludes unloaded activity while preserving subsequent failure events", async (t) => {
     let turn: { id: string; status: string; error: object } | null = null;
     const { connections, requests, socket } = await socketFixture(
       t,
@@ -3841,7 +3860,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor status filters and startup deadlines preserve read-only behavior", async (t) => {
+  it("monitor status filters and startup deadlines preserve read-only behavior", async (t) => {
     const { connections, requests, socket } = await socketFixture(
       t,
       ({ reply }) => {
@@ -3884,7 +3903,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("wildcard monitor snapshots every loaded page and reports distinct turn errors without unchanged events", async (t) => {
+  it("wildcard monitor snapshots every loaded page and reports distinct turn errors without unchanged events", async (t) => {
     const error = {
       code: "model_not_found",
       message: "Fixture model is absent"
@@ -4004,7 +4023,7 @@ const monitorTests = () => {
     );
   });
 
-  void test(
+  it(
     "monitor deduplicates snapshot failures across an older startup notification backlog",
     { timeout: 10_000 },
     async (t) => {
@@ -4092,7 +4111,7 @@ const monitorTests = () => {
   );
 
   for (const includePreviousNotLoaded of [false, true]) {
-    void test(
+    it(
       `monitor selects unloaded terminal successes separately and retains fresh failures: ${includePreviousNotLoaded}`,
       { timeout: 10_000 },
       async (t) => {
@@ -4241,7 +4260,7 @@ const monitorTests = () => {
 
   for (const selection of ["*", "watched"]) {
     for (const explicitStatuses of [false, true]) {
-      void test(
+      it(
         `monitor hides unloaded activity but preserves a real completion: ${selection}/${explicitStatuses}`,
         { timeout: 10_000 },
         async (t) => {
@@ -4369,7 +4388,7 @@ const monitorTests = () => {
     }
   }
 
-  void test(
+  it(
     "monitor never replays timestamp-qualified historical startup backlogs",
     { timeout: 10_000 },
     async (t) => {
@@ -4488,7 +4507,7 @@ const monitorTests = () => {
     }
   );
 
-  void test("monitor reports socket loss as a transport systemError and exits without reconnecting", async (t) => {
+  it("monitor reports socket loss as a transport systemError and exits without reconnecting", async (t) => {
     const { connections, socket } = await socketFixture(t, ({ reply }) => {
       reply({
         thread: {
@@ -4518,7 +4537,7 @@ const monitorTests = () => {
     assert.equal(events.at(-1)?.threadId, null);
   });
 
-  void test("monitor validates configuration before connecting and is disabled without watched threads", async (t) => {
+  it("monitor validates configuration before connecting and is disabled without watched threads", async (t) => {
     const { requests, socket } = await socketFixture(t, ({ reply }) => {
       reply({});
     });
@@ -4543,7 +4562,7 @@ const monitorTests = () => {
     assert.equal(requests.length, 0);
   });
 
-  void test("blank explicit monitor threads disable an environment selection without connecting", async (t) => {
+  it("blank explicit monitor threads disable an environment selection without connecting", async (t) => {
     const { requests, socket } = await socketFixture(
       t,
       ({ ws }) => {
@@ -4563,7 +4582,7 @@ const monitorTests = () => {
     assert.deepEqual(events, []);
   });
 
-  void test("explicit notLoaded filtering emits configured snapshots without widening selection", async (t) => {
+  it("explicit notLoaded filtering emits configured snapshots without widening selection", async (t) => {
     const { requests, connections, socket } = await socketFixture(
       t,
       ({ reply }) => {
@@ -4615,7 +4634,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("explicit monitor arguments override environment selection and filters", async (t) => {
+  it("explicit monitor arguments override environment selection and filters", async (t) => {
     const { requests, connections, socket } = await socketFixture(
       t,
       ({ reply }) => {
@@ -4666,7 +4685,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("configured monitor reports an unavailable socket as a genuine startup failure", async (t) => {
+  it("configured monitor reports an unavailable socket as a genuine startup failure", async (t) => {
     const { socket, requests } = await socketFixture(t, ({ reply }) => {
       reply({});
     });
@@ -4682,7 +4701,7 @@ const monitorTests = () => {
     assert.equal(requests.length, 0);
   });
 
-  void test("filtered idle monitor remains quiet until its bounded deadline and closes both sockets", async (t) => {
+  it("filtered idle monitor remains quiet until its bounded deadline and closes both sockets", async (t) => {
     const { connections, requests, socket } = await socketFixture(
       t,
       ({ reply }) => {
@@ -4723,7 +4742,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor deadline cancels a stalled initialize handshake and closes its socket", async (t) => {
+  it("monitor deadline cancels a stalled initialize handshake and closes its socket", async (t) => {
     const { connections, socket } = await socketFixture(t, () => {}, {
       failInitialize: true
     });
@@ -4745,7 +4764,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor isolates failed thread inspections while other selected threads keep emitting", async (t) => {
+  it("monitor isolates failed thread inspections while other selected threads keep emitting", async (t) => {
     const { socket, connections, requests } = await socketFixture(
       t,
       ({ message, reply, ws }) => {
@@ -4821,7 +4840,7 @@ const monitorTests = () => {
     assert.deepEqual(await exited, [0, null]);
   });
 
-  void test("monitor drops startup notifications after cancellation", async (t) => {
+  it("monitor drops startup notifications after cancellation", async (t) => {
     const { socket, requests, connections } = await socketFixture(
       t,
       ({ message, connections: targets }) => {
@@ -4868,7 +4887,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("wildcard monitor preserves partial snapshots after a loaded-page refusal", async (t) => {
+  it("wildcard monitor preserves partial snapshots after a loaded-page refusal", async (t) => {
     const { connections, requests, socket } = await socketFixture(
       t,
       ({ message, reply, ws }) => {
@@ -4938,7 +4957,7 @@ const monitorTests = () => {
     assert.deepEqual(await exited, [0, null]);
   });
 
-  void test("wildcard monitor stops a repeated cursor while retaining discovered threads", async (t) => {
+  it("wildcard monitor stops a repeated cursor while retaining discovered threads", async (t) => {
     const { requests, socket } = await socketFixture(
       t,
       ({ message, reply }) => {
@@ -4982,7 +5001,7 @@ const monitorTests = () => {
     assert.deepEqual(await exited, [0, null]);
   });
 
-  void test("wildcard monitor cancellation closes a pending later page without inspecting or reconnecting", async (t) => {
+  it("wildcard monitor cancellation closes a pending later page without inspecting or reconnecting", async (t) => {
     const { connections, requests, socket } = await socketFixture(
       t,
       ({ message, reply }) => {
@@ -5029,7 +5048,7 @@ const monitorTests = () => {
 
   for (const phase of ["initialize", "thread/resume", "thread/read"]) {
     for (const name of ["codex_send", "codex_steer"]) {
-      void test(`queued ${name} cancellation during ${phase} prevents late delivery and releases its writer`, async (t) => {
+      it(`queued ${name} cancellation during ${phase} prevents late delivery and releases its writer`, async (t) => {
         let original: WebSocket | undefined;
         let queued: WebSocket | undefined;
         let lateReply: (() => void) | undefined;
@@ -5151,7 +5170,7 @@ const monitorTests = () => {
   }
 
   for (const name of ["codex_send", "codex_steer"]) {
-    void test(`queued ${name} cancellation preserves acknowledged messages and accepts ordered fresh work`, async (t) => {
+    it(`queued ${name} cancellation preserves acknowledged messages and accepts ordered fresh work`, async (t) => {
       let queueSocket: WebSocket | undefined;
       let initializes = 0;
       let paused = false;
@@ -5303,7 +5322,7 @@ const monitorTests = () => {
     });
   }
 
-  void test("enqueue cancellation preserves a completion wake for acknowledged messages", async (t) => {
+  it("enqueue cancellation preserves a completion wake for acknowledged messages", async (t) => {
     let queueSocket: WebSocket | undefined;
     let initializes = 0;
     let paused = false;
@@ -5402,7 +5421,7 @@ const monitorTests = () => {
   });
 
   for (const name of ["codex_send", "codex_steer"]) {
-    void test(`queued ${name} cancellation preserves an already-started turn without interruption or retry`, async (t) => {
+    it(`queued ${name} cancellation preserves an already-started turn without interruption or retry`, async (t) => {
       let queueSocket: WebSocket | undefined;
       let initializes = 0;
       let lateReply: (() => void) | undefined;
@@ -5519,7 +5538,7 @@ const monitorTests = () => {
 
   for (const phase of ["initialize", "thread/read"]) {
     for (const name of ["codex_send", "codex_steer", "codex_interrupt"]) {
-      void test(`curated ${name} cancellation during ${phase} prevents writes and releases its writer`, async (t) => {
+      it(`curated ${name} cancellation during ${phase} prevents writes and releases its writer`, async (t) => {
         let paused = true;
         let lateReply: (() => void) | undefined;
         const { client, connections, requests } = await fixture(
@@ -5594,7 +5613,7 @@ const monitorTests = () => {
     }
   }
 
-  void test("monitor deduplicates newer idle inspection failures against buffered older completions", async (t) => {
+  it("monitor deduplicates newer idle inspection failures against buffered older completions", async (t) => {
     const error = {
       code: "model_not_found",
       message: "Fixture model is absent"
@@ -5682,7 +5701,7 @@ const monitorTests = () => {
     });
   });
 
-  void test("monitor falls back to thread/read turns when paginated turns are unsupported", async (t) => {
+  it("monitor falls back to thread/read turns when paginated turns are unsupported", async (t) => {
     let status = "active";
     let turn: FixtureTurn = { id: "initial", status: "inProgress" };
     const { connections, requests, socket } = await socketFixture(
@@ -5800,7 +5819,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor emits one capability notice when no supported turn read exists", async (t) => {
+  it("monitor emits one capability notice when no supported turn read exists", async (t) => {
     const { connections, socket } = await socketFixture(
       t,
       ({ message, reply, ws }) => {
@@ -5900,7 +5919,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor reports a status-read failure refused after unsupported turn reads", async (t) => {
+  it("monitor reports a status-read failure refused after unsupported turn reads", async (t) => {
     const { connections, socket } = await socketFixture(
       t,
       ({ message, ws }) => {
@@ -5963,7 +5982,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor retries an empty-rollout thread on its next status change", async (t) => {
+  it("monitor retries an empty-rollout thread on its next status change", async (t) => {
     let empty = true;
     let turn: FixtureTurn = { id: "initial", status: "inProgress" };
     const { connections, requests, socket } = await socketFixture(
@@ -6068,7 +6087,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor falls back per thread while other threads keep paginated turns", async (t) => {
+  it("monitor falls back per thread while other threads keep paginated turns", async (t) => {
     const error = { message: "fixture failure" };
     const turns = new Map([
       ["legacy", [{ error, id: "legacy-failure", status: "failed" }]],
@@ -6206,7 +6225,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor retries a not-materialized thread on its next status change", async (t) => {
+  it("monitor retries a not-materialized thread on its next status change", async (t) => {
     let materialized = false;
     const turn = {
       error: { message: "fixture failure" },
@@ -6300,7 +6319,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor keeps startup snapshots after a refused turn read and no redundant retry reads", async (t) => {
+  it("monitor keeps startup snapshots after a refused turn read and no redundant retry reads", async (t) => {
     let empty = true;
     const { connections, requests, socket } = await socketFixture(
       t,
@@ -6432,7 +6451,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor bounds deferred threads and drops the oldest entry past the cap", async (t) => {
+  it("monitor bounds deferred threads and drops the oldest entry past the cap", async (t) => {
     const refusing = new Set(["oldest"]);
     const turnRequests: (string | undefined)[] = [];
     const { connections, socket } = await socketFixture(
@@ -6526,7 +6545,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("monitor drops a deferred thread when it leaves daemon memory", async (t) => {
+  it("monitor drops a deferred thread when it leaves daemon memory", async (t) => {
     let refused = true;
     const turnRequests: (string | undefined)[] = [];
     const { connections, socket } = await socketFixture(
@@ -6622,7 +6641,7 @@ const monitorTests = () => {
     );
   });
 
-  void test("default wildcard monitor silently baselines history and emits named post-launch transitions and terminals", async (t) => {
+  it("default wildcard monitor silently baselines history and emits named post-launch transitions and terminals", async (t) => {
     let name = "Synthetic initial name";
     let turn: FixtureTurn = {
       id: "old-failure",
@@ -6775,7 +6794,7 @@ const monitorTests = () => {
     [false, false, false, true],
     [true, true, true, true]
   ]) {
-    void test(`wildcard monitor selects name, previous, and current categories independently: ${includeUnnamed}/${includeInitial}/${includeNotLoaded}/${includePreviousNotLoaded}`, async (t) => {
+    it(`wildcard monitor selects name, previous, and current categories independently: ${includeUnnamed}/${includeInitial}/${includeNotLoaded}/${includePreviousNotLoaded}`, async (t) => {
       const { connections, requests, socket } = await socketFixture(
         t,
         ({ message, reply }) => {
@@ -6878,7 +6897,7 @@ const monitorTests = () => {
     });
   }
 
-  void test("monitor preserves concurrent fresh failures through inspector initialization and later baselines", async (t) => {
+  it("monitor preserves concurrent fresh failures through inspector initialization and later baselines", async (t) => {
     let initializes = 0;
     const fresh = {
       id: "racing-failure",
@@ -6964,7 +6983,7 @@ const monitorTests = () => {
     });
   });
 
-  void test("monitor preserves a terminal notification received during its first initialization", async (t) => {
+  it("monitor preserves a terminal notification received during its first initialization", async (t) => {
     let initializes = 0;
     const historical = {
       completedAt: 0,
@@ -7058,7 +7077,7 @@ const monitorTests = () => {
       "idle-read",
       "historical"
     ]) {
-      void test(`monitor correlates status-only startup terminals with native baselines: ${outcome}/${race}`, async (t) => {
+      it(`monitor correlates status-only startup terminals with native baselines: ${outcome}/${race}`, async (t) => {
         let initializes = 0;
         let injected = false;
         const fresh = {
@@ -7212,7 +7231,7 @@ const monitorTests = () => {
     }
   }
 
-  void test("terminal enrichment correlates exact turns and diagnoses missing history without substituting progress or stale finals", async (t) => {
+  it("terminal enrichment correlates exact turns and diagnoses missing history without substituting progress or stale finals", async (t) => {
     let missing = false;
     const { connections, requests, socket, wsServer } = await socketFixture(
       t,
@@ -7346,7 +7365,7 @@ const monitorTests = () => {
   });
 
   for (const phase of ["thread/items/list", "thread/read"]) {
-    void test(`monitor deadline cancels terminal enrichment during ${phase} and releases both sockets`, async (t) => {
+    it(`monitor deadline cancels terminal enrichment during ${phase} and releases both sockets`, async (t) => {
       let metadataReads = 0;
       let stalled = false;
       const { connections, requests, socket, wsServer } = await socketFixture(
@@ -7419,7 +7438,7 @@ const monitorTests = () => {
     });
   }
 
-  void test("monitor never replays historical completed notifications after an idle inspection", async (t) => {
+  it("monitor never replays historical completed notifications after an idle inspection", async (t) => {
     const historical = {
       id: "historical-terminal",
       items: [],
@@ -7487,7 +7506,7 @@ const monitorTests = () => {
     });
   });
 
-  void test("monitor keeps unaffected baselines and captures buffered cross-thread startup events", async (t) => {
+  it("monitor keeps unaffected baselines and captures buffered cross-thread startup events", async (t) => {
     let injected = false;
     const startupFixture = await socketFixture(
       t,
@@ -7588,7 +7607,7 @@ const monitorTests = () => {
 
   for (const selection of ["explicit", "wildcard"]) {
     for (const includeUnnamed of [false, true]) {
-      void test(`monitor preserves named events and selects unnamed threads explicitly: ${selection}/${includeUnnamed}`, async (t) => {
+      it(`monitor preserves named events and selects unnamed threads explicitly: ${selection}/${includeUnnamed}`, async (t) => {
         let unnamedName: string | null = null;
         let holdUnnamedRead = false;
         let releaseUnnamedRead: (() => void) | undefined;
@@ -7791,7 +7810,7 @@ const monitorTests = () => {
   }
 
   for (const name of [undefined, "   "]) {
-    void test(`monitor excludes missing or blank names without reading terminal messages: ${JSON.stringify(name)}`, async (t) => {
+    it(`monitor excludes missing or blank names without reading terminal messages: ${JSON.stringify(name)}`, async (t) => {
       let nameReads = 0;
       const { connections, requests, socket, wsServer } = await socketFixture(
         t,
@@ -7841,7 +7860,7 @@ const monitorTests = () => {
   }
 
   for (const includeUnnamed of [false, true]) {
-    void test(`monitor reports name-read failures honestly and retains native errors: ${includeUnnamed}`, async (t) => {
+    it(`monitor reports name-read failures honestly and retains native errors: ${includeUnnamed}`, async (t) => {
       let nameReads = 0;
       const nativeError = {
         code: "model_not_found",
@@ -7959,11 +7978,17 @@ const monitorTests = () => {
   }
 };
 
-await suite("Server suites", { concurrency: 2 }, () => {
-  void suite("MCP tools and native sessions", { concurrency }, mcpTests);
-  void suite(
-    "Monitor and active-turn lifecycle",
-    { concurrency },
-    monitorTests
-  );
+await suite("Server suites", { concurrency: 2 }, async () => {
+  await Promise.all([
+    suite(
+      "MCP tools and native sessions",
+      { concurrency },
+      defineTests(mcpTests)
+    ),
+    suite(
+      "Monitor and active-turn lifecycle",
+      { concurrency },
+      defineTests(monitorTests)
+    )
+  ]);
 });

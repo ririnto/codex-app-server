@@ -46,24 +46,24 @@ for (const file of files) {
       if (file === ".husky/check-staged.ts") {
         testFiles.add("tests/plugin.test.ts");
       }
-      continue;
-    }
-    if (file.endsWith(".test.ts")) {
-      testFiles.add(file);
     } else {
-      checks.add("check:test");
-    }
-    if (file === ".github/scripts/check-issue-forms.ts") {
-      checks.add("check:issue-forms");
-    }
-    if (file === "release/check-plugin-version.ts") {
-      checks.add("check:plugin-version");
-    }
-    if (file === ".github/scripts/check-workflow-action-defaults.ts") {
-      checks.add("check:workflow-action-defaults");
-    }
-    if (file === "rules/no-box-drawing.ts") {
-      checks.add("check:markdownlint-cli2");
+      if (file.endsWith(".test.ts")) {
+        testFiles.add(file);
+      } else {
+        checks.add("check:test");
+      }
+      if (file === ".github/scripts/check-issue-forms.ts") {
+        checks.add("check:issue-forms");
+      }
+      if (file === "release/check-plugin-version.ts") {
+        checks.add("check:plugin-version");
+      }
+      if (file === ".github/scripts/check-workflow-action-defaults.ts") {
+        checks.add("check:workflow-action-defaults");
+      }
+      if (file === "rules/no-box-drawing.ts") {
+        checks.add("check:markdownlint-cli2");
+      }
     }
   } else if (file.startsWith(".github/ISSUE_TEMPLATE/")) {
     checks.add("check:issue-forms");
