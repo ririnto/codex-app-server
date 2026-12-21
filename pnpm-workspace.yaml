@@ -5,12 +5,12 @@ catalog:
   husky: ^9.1.7
   js-yaml: ^5.6.0
   markdownlint: ^0.42.2
-  markdownlint-cli2: ^0.24.2
+  markdownlint-cli2: ^0.25.0
   markdownlint-rule-relative-links: ^5.1.4
   npm-run-all2: ^9.1.0
-  oxfmt: ^0.82.0
-  oxlint: ^1.97.0
-  oxlint-tsgolint: ^7.0.2009
+  oxfmt: ^0.83.0
+  oxlint: ^1.98.0
+  oxlint-tsgolint: ^7.1.2000
   typescript: ^7.1.2
   ultracite: ^8.3.2
   yaml: ^2.9.1
