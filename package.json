@@ -31,8 +31,6 @@
     "fix": "run-p fix:*",
     "fix:markdownlint-cli2": "markdownlint-cli2 --fix",
     "fix:ultracite": "ultracite fix",
-    "pre-commit": "node .husky/check-staged.ts",
-    "pre-push": "run-p check:*",
     "prepare": "run-s --npm-path npm prepare:husky \"build {@}\" -- >&2",
     "prepare:husky": "husky"
   },
