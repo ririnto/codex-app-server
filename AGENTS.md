@@ -26,7 +26,8 @@ Keep runtime dependency ranges npm-compatible in `package.json` so packaging wor
 Never pin versions to commit hashes.
 
 Keep Husky setup before the build in `prepare` and reserve stdout for protocol messages.
-Have the hooks in `.husky/` invoke the staged check and `pnpm check` directly.
+Have pre-commit invoke the staged check and pre-push run Markdown, type, and lint checks directly.
+Run `pnpm check` for the full suite, including tests.
 Run Oxlint and Oxfmt only through Ultracite.
 Fix failures without disabling rules, adding suppressions, or weakening checks.
 
