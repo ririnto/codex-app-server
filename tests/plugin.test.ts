@@ -89,9 +89,9 @@ await test("MCP and monitor launch commands preserve both installed and package 
     readJson(
       root,
       ".claude-plugin/plugin.json",
-      z.object({ mcpServers: z.literal("./mcp.json") })
+      z.object({ mcpServers: z.string() })
     ),
-    readFile(path.join(root, ".mcp.json"), "utf-8"),
+    readJson(root, ".mcp.json", mcpSchema),
     readJson(
       root,
       "skills/thread-control/assets/monitor.json",
@@ -103,20 +103,33 @@ await test("MCP and monitor launch commands preserve both installed and package 
       "utf-8"
     )
   ]);
-  const declaredMcp = await readFile(
-    path.join(root, manifest.mcpServers),
-    "utf-8"
+  const declaredMcpPath = await realpath(
+    path.resolve(root, manifest.mcpServers)
   );
-  assert.equal(declaredMcp, defaultMcp);
-  const claude = mcpSchema.parse(JSON.parse(declaredMcp)).mcpServers[
-    "codex-app-server"
-  ];
+  const pluginRoot = await realpath(root);
+  assert.ok(declaredMcpPath.startsWith(pluginRoot + path.sep));
+  const declaredMcp = await readJson(
+    pluginRoot,
+    path.relative(pluginRoot, declaredMcpPath),
+    mcpSchema
+  );
+  const claude = declaredMcp.mcpServers["codex-app-server"];
+  const defaultClaude = defaultMcp.mcpServers["codex-app-server"];
   const shellExample =
     /^```sh\n(?<command>NODE_USE_SYSTEM_CA=1 [^\n]+)\n```$/gmu;
   const [claudeExample, monitorExample] = readme.matchAll(shellExample);
   const [skillExample] = skill.matchAll(shellExample);
   const cases = [
     ["Claude MCP", claude.command, claude.args, directory, plugin],
+    [
+      "Default Claude MCP",
+      defaultClaude.command,
+      defaultClaude.args,
+      directory,
+      plugin,
+      undefined,
+      defaultClaude.env
+    ],
     [
       "README Claude MCP",
       "/bin/sh",
@@ -150,7 +163,7 @@ await test("MCP and monitor launch commands preserve both installed and package 
     ]
   ] as const;
   await Promise.all(
-    cases.map(async ([name, command, args, cwd, packagePath, tool]) => {
+    cases.map(async ([name, command, args, cwd, packagePath, tool, env]) => {
       await t.test(name, { concurrency: 2 }, async (testCase) => {
         const binary = tool ?? "codex-app-server";
         const launchArgs = args.map((arg) =>
@@ -164,7 +177,7 @@ await test("MCP and monitor launch commands preserve both installed and package 
                 const result = await execa(command, launchArgs, {
                   cwd,
                   env: {
-                    ...claude.env,
+                    ...(env ?? claude.env),
                     PATH: useInstalled
                       ? [installed, runners].join(path.delimiter)
                       : runners
