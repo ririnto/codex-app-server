@@ -166,6 +166,8 @@ The adapter still checks the thread's history after eviction.
 A failed or ambiguous steer returns a refusal without retrying the text.
 An acknowledgment alone cannot establish completion.
 If a new thread's naming or first turn fails, inspect the returned thread ID before creating another thread.
+`codex_start` reports an explicit first-turn rejection from the daemon.
+If the start acknowledgment is lost, check the thread's tail before retrying.
 
 For an idle send, set a positive `wait_seconds` to wait for the matching turn on the same connection.
 The default returns after the start acknowledgment.

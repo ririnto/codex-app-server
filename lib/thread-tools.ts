@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { withClient } from "#lib/connection";
+import { NativeResponseError, withClient } from "#lib/connection";
 import { nativeThread, threadRead } from "#lib/native-schema";
 import {
   enqueueMessage,
@@ -219,8 +219,12 @@ export const registerThreadTools = (
               : null
         };
       } catch (error) {
+        const outcome =
+          error instanceof NativeResponseError
+            ? "The daemon rejected the first turn."
+            : "turn/start could not be confirmed. The first turn may already have started.";
         throw new Error(
-          `Thread ${thread.id} was created. turn/start could not be confirmed. The first turn may already have started. ${error instanceof Error ? error.message : "Native request failed"}`,
+          `Thread ${thread.id} was created. ${outcome} ${error instanceof Error ? error.message : "Native request failed"}`,
           { cause: error }
         );
       }
