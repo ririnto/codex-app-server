@@ -727,6 +727,7 @@ const mcpTests = (it: RegisterTest) => {
           ],
       { cwd: path.dirname(serverPath) }
     );
+    const receipt: unknown = JSON.parse(stdout);
     const [packed] = z
       .tuple([
         z.looseObject({
@@ -734,7 +735,11 @@ const mcpTests = (it: RegisterTest) => {
           files: z.array(z.looseObject({ path: z.string() }))
         })
       ])
-      .parse(JSON.parse(stdout));
+      .parse(
+        Array.isArray(receipt)
+          ? receipt
+          : Object.values(z.record(z.string(), z.unknown()).parse(receipt))
+      );
     assert.ok(
       packed.files.every(({ path: filename }) => !filename.endsWith(".ts"))
     );
