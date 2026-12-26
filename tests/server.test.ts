@@ -766,9 +766,28 @@ const mcpTests = (it: RegisterTest) => {
       socket
     } = await fixture(
       t,
-      ({ message, reply }) => {
+      ({ message, reply, ws }) => {
         if (message.method === "thread/start") {
-          reply({ thread: { id: "fixture-ephemeral" } });
+          const { ephemeral } = z
+            .object({ ephemeral: z.boolean().optional() })
+            .parse(message.params);
+          reply({
+            thread: {
+              id: ephemeral === true ? "fixture-ephemeral" : "fixture-new"
+            }
+          });
+        } else if (message.method === "turn/start") {
+          const { input } = turnInput.parse(message.params);
+          if (input[0]?.text === "Fixture refused turn") {
+            ws.send(
+              JSON.stringify({
+                error: { code: -32_602, message: "Fixture input rejected" },
+                id: message.id
+              })
+            );
+          } else {
+            ws.close();
+          }
         } else if (message.method === "mcpServer/tool/call") {
           reply({ content: [{ text: "fixture text", type: "text" }] });
         } else {
@@ -820,6 +839,35 @@ const mcpTests = (it: RegisterTest) => {
     });
     assert.deepEqual(native.value, { fixture: "raw" });
     assert.deepEqual(requests.at(-1)?.params, { threadId: "fixture-thread" });
+    const firstTurnCalls = requests.length;
+    const refused = await call(client, "codex_start", {
+      cwd: serverDirectory,
+      text: "Fixture refused turn"
+    });
+    const lost = await call(client, "codex_start", {
+      cwd: serverDirectory,
+      text: "Fixture lost turn acknowledgement"
+    });
+    for (const result of [refused, lost]) {
+      assert.equal(result.error, true);
+      assert.match(result.text, /fixture-new/u);
+      assert.match(result.text, /turn\/start/u);
+    }
+    assert.match(refused.text, /Fixture input rejected/u);
+    assert.match(refused.text, /daemon rejected/u);
+    assert.doesNotMatch(refused.text, /first turn may already have started/u);
+    assert.match(lost.text, /first turn may already have started/u);
+    assert.deepEqual(
+      requests.slice(firstTurnCalls).map(({ method }) => method),
+      [
+        "initialize",
+        "thread/start",
+        "turn/start",
+        "initialize",
+        "thread/start",
+        "turn/start"
+      ]
+    );
     await t.test(
       "serves MCP 2026-07-28 directly over installed stdio",
       async () => {
