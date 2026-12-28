@@ -24,8 +24,6 @@ updates:
     directory: /
     schedule:
       interval: daily
-    cooldown:
-      default-days: 1
     groups:
       minor-and-patch:
         update-types:
