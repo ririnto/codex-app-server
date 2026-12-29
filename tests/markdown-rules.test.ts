@@ -173,38 +173,3 @@ await test("the common profile checks table delimiters and packaged skill links 
     "| Heading |\n| --- |\n| Value |\n"
   );
 });
-
-await test("the script suffix check covers tracked and unignored paths", async () => {
-  await using temporary = await mkdtempDisposable(
-    path.join(tmpdir(), "codex-script-suffix-")
-  );
-  const directory = temporary.path;
-  const fixtureEnvironment = {
-    cwd: directory,
-    env: { PATH: process.env.PATH },
-    extendEnv: false
-  };
-  const check = async () =>
-    await execa(
-      process.execPath,
-      [path.join(root, "rules/check-typescript-scripts.ts")],
-      {
-        ...fixtureEnvironment,
-        reject: false
-      }
-    );
-  await execa("git", ["init", "--quiet"], fixtureEnvironment);
-  await writeFile(path.join(directory, ".gitignore"), "ignored.cjs\n");
-  await writeFile(path.join(directory, "ignored.cjs"), "");
-  await writeFile(path.join(directory, "script.ts"), "");
-  const control = await check();
-  assert.equal(control.exitCode, 0, control.stderr);
-  await writeFile(path.join(directory, "tracked.cjs"), "");
-  await execa("git", ["add", "tracked.cjs"], fixtureEnvironment);
-  await writeFile(path.join(directory, "untracked.mjs"), "");
-  const result = await check();
-  assert.equal(result.exitCode, 1, result.stderr);
-  assert.match(result.stderr, /"tracked\.cjs":/u);
-  assert.match(result.stderr, /"untracked\.mjs":/u);
-  assert.doesNotMatch(result.stderr, /ignored\.cjs/u);
-});

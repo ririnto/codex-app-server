@@ -43,11 +43,9 @@ For this checkout, use the [local rules](rules/), [Markdownlint configuration](.
 ```sh
 pnpm check:markdownlint-cli2
 node --test tests/markdown-rules.test.ts tests/no-em-dash.test.ts
-pnpm check:typescript-scripts
 ```
 
-Use `pnpm check:typescript-scripts` for script extensions and `pnpm check:typecheck` for TypeScript types.
-For a host that requires a `.cjs` or `.mjs` entry point, add the exact path and reason to the [script allowlist](rules/typescript-script-allowlist.json).
+Run `pnpm check:typecheck` to check TypeScript types.
 
 ## Submit a pull request
 
