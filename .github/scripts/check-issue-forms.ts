@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 import { load as yamlParser } from "js-yaml";
 
@@ -104,7 +104,7 @@ const validateTextarea = (
   }
 };
 
-export const validateIssueForm = (form: unknown, source = "<form>") => {
+const validateIssueForm = (form: unknown, source: string) => {
   const errors: string[] = [];
   const report = (message: string) => errors.push(`${source}: ${message}`);
   if (!isMapping(form)) {
@@ -168,10 +168,7 @@ export const validateIssueForms = (
   return errors;
 };
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (import.meta.main) {
   const root = fileURLToPath(new URL("../../", import.meta.url));
   const directory = path.join(root, ".github/ISSUE_TEMPLATE");
   const files = readdirSync(directory, { withFileTypes: true })

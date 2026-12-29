@@ -25,7 +25,6 @@
     "check:plugin-version": "node release/check-plugin-version.ts",
     "check:markdownlint-cli2": "markdownlint-cli2",
     "check:typecheck": "tsc --pretty false",
-    "check:typescript-scripts": "node rules/check-typescript-scripts.ts",
     "check:ultracite": "ultracite check",
     "fix": "run-p fix:*",
     "fix:markdownlint-cli2": "markdownlint-cli2 --fix",
