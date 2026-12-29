@@ -58,9 +58,6 @@ for (const file of files) {
       if (file === "release/check-plugin-version.ts") {
         checks.add("check:plugin-version");
       }
-      if (file === ".github/scripts/check-workflow-action-defaults.ts") {
-        checks.add("check:workflow-action-defaults");
-      }
       if (file === "rules/no-box-drawing.ts") {
         checks.add("check:markdownlint-cli2");
       }
@@ -76,7 +73,6 @@ for (const file of files) {
     file.startsWith(".github/workflows/") &&
     /\.(?:yml|yaml)$/u.test(file)
   ) {
-    checks.add("check:workflow-action-defaults");
     checks.add("check:ultracite");
   } else if (file === ".claude-plugin/plugin.json") {
     checks.add("check:plugin-version");

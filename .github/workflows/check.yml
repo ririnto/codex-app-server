@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - uses: actions/setup-node@v7
         with:
           node-version-file: package.json
