@@ -28,6 +28,20 @@ jobs:
           cache: true
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+  formal:
+    name: Formal checks
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - uses: pnpm/action-setup@v6
+        with:
+          cache: true
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm formal
   macos:
     name: macOS runtime
     runs-on: macos-latest

@@ -30,7 +30,11 @@
     "fix:markdownlint-cli2": "markdownlint-cli2 --fix",
     "fix:ultracite": "ultracite fix",
     "prepare": "run-s --npm-path npm prepare:husky \"build {@}\" -- >&2",
-    "prepare:husky": "husky"
+    "prepare:husky": "husky",
+    "formal": "run-p formal:*",
+    "formal:lean": "lean -DwarningAsError=true .claude/skills/formal-verification/assets/idle-evidence/IdleEvidence.lean",
+    "formal:tlc": "tlaplus check .claude/skills/formal-verification/assets/queue-delivery/QueueDelivery.tla --config .claude/skills/formal-verification/assets/queue-delivery/QueueDelivery.cfg",
+    "formal:replay": "node --test --test-name-pattern=\"generated queue batches|queue waits for known|queue rechecks a replacement|native thread is|queue summary distinguishes|queue writer refusal\" tests/server.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
@@ -40,6 +44,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@lean-plugin/cli": "catalog:",
+    "@tlaplus-plugin/cli": "catalog:",
     "@tsconfig/node-lts": "catalog:",
     "@types/node": "catalog:",
     "@types/ws": "catalog:",
