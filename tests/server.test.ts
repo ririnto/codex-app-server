@@ -2693,7 +2693,11 @@ const mcpTests = (it: RegisterTest) => {
     ["missing status", { turns: [{ id: "active" }] }],
     ["missing thread data", {}],
     ["active string status", { status: "active", turns: [] }],
-    ["active object status", { status: { type: "active" }, turns: [] }]
+    ["active object status", { status: { type: "active" }, turns: [] }],
+    [
+      "idle with an in-progress last turn",
+      { status: "idle", turns: [{ id: "active", status: "inProgress" }] }
+    ]
   ];
   for (const [name, initialThread] of uncertainThreads) {
     it(`send queues a turn while the native thread is ${name}`, async (t) => {
@@ -2716,6 +2720,7 @@ const mcpTests = (it: RegisterTest) => {
         text: "later",
         thread_id: "fixture"
       });
+      assert.equal(started, 0);
       assert.equal(queueReceipt.parse(result.value).status, "queued");
       await t.waitFor(() => {
         assert.ok(
@@ -2837,6 +2842,10 @@ const mcpTests = (it: RegisterTest) => {
       text: "later",
       thread_id: "fixture"
     });
+    const following = await call(client, "codex_send", {
+      text: "following",
+      thread_id: "fixture"
+    });
     active = false;
     for (const ws of connections) {
       ws.send(
@@ -2859,13 +2868,18 @@ const mcpTests = (it: RegisterTest) => {
       thread_id: "fixture"
     });
     assert.deepEqual(summary.value, {
-      counts: { refused: 1 },
+      counts: { refused: 2 },
       unfinished: [],
       exceptions: [
         {
           id: queueReceipt.parse(queued.value).id,
           status: "refused",
           reason: "startRejected"
+        },
+        {
+          id: queueReceipt.parse(following.value).id,
+          status: "refused",
+          reason: "deliveryStopped"
         }
       ]
     });
