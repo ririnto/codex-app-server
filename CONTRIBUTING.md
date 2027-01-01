@@ -67,7 +67,7 @@ Verify the result on the named remote base branch before retiring task-owned bra
 
 ## Update plugin versions
 
-For a plugin version update, use `yyyy.M.d-seq` in the portable and native manifests and marketplace entries.
+For a plugin version update, use `yyyy.M.d-seq` in the portable manifest and shared marketplace entry.
 Use the same format for date-based release tags.
 Use four digits for the year and omit leading zeros to comply with [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Start each day's sequence at `1` and increment it for subsequent releases that day.

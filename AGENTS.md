@@ -72,11 +72,12 @@ Check local links in the context where the reader opens them.
 
 Run `pnpm check` for mixed changes.
 Use named `check:*` commands for a bounded change only when [unchanged checks have valid evidence](CONTRIBUTING.md#verification).
-After packaged content changes, run both `claude plugin validate .` and `claude plugin validate .claude-plugin/plugin.json`.
+After packaged content changes, run both `claude plugin validate .` and `claude plugin validate plugin.json`.
 
 Exercise public interfaces without adding production test seams.
 Test observable behavior through actual consumers, commands, or rendered interfaces.
 Verify changed plugin configuration through an isolated host and real subprocess.
+Use the portable manifest for compatible clients and retain host-specific configuration only when required.
 Use a clean temporary copy for replay and reachability-based failure controls.
 Keep independent checks and writers parallel when their resource and file sets do not overlap.
 Remove tests that merely compare fixed source or configuration strings or restate declared inputs.
