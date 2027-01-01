@@ -43,11 +43,12 @@ claude plugin marketplace add ririnto/codex-app-server
 claude plugin install codex-app-server@codex-app-server
 ```
 
-Even if you add a local checkout as a marketplace, the [catalog](.claude-plugin/marketplace.json) fetches the plugin from GitHub.
+The shared marketplace selects the plugin from its own checkout.
+Claude Code needs the native [.mcp.json](.mcp.json) to discover the server, while both hosts use the portable [plugin manifest](plugin.json).
 
 ## Install in Codex
 
-Use the portable marketplace.
+Use the shared marketplace.
 
 ```sh
 codex plugin marketplace add https://github.com/ririnto/codex-app-server.git
@@ -362,7 +363,7 @@ Install locked dependencies and run the checks from the repository root.
 pnpm install --frozen-lockfile
 pnpm check
 claude plugin validate .
-claude plugin validate .claude-plugin/plugin.json
+claude plugin validate plugin.json
 ```
 
 Installation runs `prepare`.

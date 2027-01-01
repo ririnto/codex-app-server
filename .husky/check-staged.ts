@@ -74,10 +74,6 @@ for (const file of files) {
     /\.(?:yml|yaml)$/u.test(file)
   ) {
     checks.add("check:ultracite");
-  } else if (file === ".claude-plugin/plugin.json") {
-    checks.add("check:plugin-version");
-    checks.add("check:ultracite");
-    testFiles.add("tests/plugin.test.ts");
   } else if (file === ".mcp.json") {
     checks.add("check:ultracite");
     testFiles.add("tests/plugin.test.ts");
