@@ -245,8 +245,8 @@ export const openClient = async ({
         await request("initialize", {
           capabilities: { experimentalApi: true },
           clientInfo: {
-            name: "orchestrator-codex-app-server-mcp",
-            title: "Orchestrator MCP client",
+            name: "codex-app-server-mcp",
+            title: "Codex App-Server MCP client",
             version: "1"
           }
         });

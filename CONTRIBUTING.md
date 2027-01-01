@@ -67,13 +67,13 @@ Verify the result on the named remote base branch before retiring task-owned bra
 
 ## Update plugin versions
 
-For a plugin version update, use `yyyy.M.d-seq` in the [host manifest](.claude-plugin/plugin.json) and [marketplace entry](.claude-plugin/marketplace.json).
+For a plugin version update, use `yyyy.M.d-seq` in the portable and native manifests and marketplace entries.
 Use the same format for date-based release tags.
 Use four digits for the year and omit leading zeros to comply with [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Start each day's sequence at `1` and increment it for subsequent releases that day.
 Keep the npm package version separate because npm needs a version to pack the executables.
 
-Pass the previous version to the [version check](release/check-plugin-version.ts) to verify that both entries agree and the new version is later.
+Pass the previous version to the [version check](release/check-plugin-version.ts) to verify that all entries agree and the new version is later.
 For example, if the previous version was `2026.12.1-1`, run the following command.
 
 ```sh

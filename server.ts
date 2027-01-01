@@ -66,7 +66,7 @@ const running = serveStdio(
           "Credit consumption and thread archive, unarchive, and delete are refusal-only tools.",
           "codex_methods lists the installed Codex's methods and params schemas when its schema generation succeeds.",
           "Reset-credit consumption requires a separate direct human instruction outside this tool.",
-          "Only the Orchestrator reads usage with account/rateLimits/read.",
+          "Only the explicitly designated coordinating session reads usage with account/rateLimits/read.",
           "Do not delegate usage or monitoring duties.",
           "codex_mcp_tool calls a configured MCP tool inside a temporary ephemeral thread and may perform writes.",
           "Use native codex archive|unarchive|delete --remote unix:// for thread cleanup, with an authorized thread ID or name.",

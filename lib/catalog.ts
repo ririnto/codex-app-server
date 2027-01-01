@@ -86,7 +86,7 @@ export const deriveTools = (
           authorization
         }${
           USAGE_METHODS.has(entry.method)
-            ? "Only the Orchestrator reads usage; do not delegate usage or monitoring duties. "
+            ? "Only the explicitly designated coordinating session reads usage. Do not delegate usage or monitoring duties. "
             : ""
         }Keep one writer per thread and read it before steering. ` +
         `Never start a turn while its last turn is in progress or another host holds it. ` +

@@ -1,6 +1,6 @@
 ---
 description: >-
-  Stdio MCP access to the running Codex app-server for Claude Code.
+  Stdio MCP access to the running Codex app-server.
 metadata:
   reference:
     Codex app-server:
@@ -28,7 +28,7 @@ metadata:
 
 # Codex App-Server
 
-Use this Claude Code plugin to inspect Codex threads, deliver authorized messages, and watch for completion through an existing [Codex app-server](https://developers.openai.com/codex/app-server/).
+Use this plugin to inspect Codex threads, deliver authorized messages, and watch for completion through an existing [Codex app-server](https://developers.openai.com/codex/app-server/).
 The plugin connects to the daemon's Unix control socket.
 It never starts a daemon.
 
@@ -38,18 +38,6 @@ Use a platform with Unix sockets, npm, and the [supported Node.js version](packa
 Install the Codex CLI that matches the running daemon.
 Before installing, review the [socket and executable trust boundary](SECURITY.md#runtime-boundary).
 
-Install from only one marketplace at a time.
-Both install names register the same MCP server and [thread-control skill](skills/thread-control/SKILL.md).
-
-### Sinon marketplace
-
-```sh
-claude plugin marketplace add ririnto/sinon
-claude plugin install codex-app-server@sinon
-```
-
-### This repository's marketplace
-
 ```sh
 claude plugin marketplace add ririnto/codex-app-server
 claude plugin install codex-app-server@codex-app-server
@@ -57,10 +45,23 @@ claude plugin install codex-app-server@codex-app-server
 
 Even if you add a local checkout as a marketplace, the [catalog](.claude-plugin/marketplace.json) fetches the plugin from GitHub.
 
+## Install in Codex
+
+Use the portable marketplace.
+
+```sh
+codex plugin marketplace add https://github.com/ririnto/codex-app-server.git
+codex plugin add codex-app-server@codex-app-server
+```
+
+The portable MCP configuration uses the same bundled launcher and local Unix socket.
+The plugin does not start a daemon or grant authority to modify threads.
+
 ### Verify the installation
 
-Start a new Claude Code session or reload plugins.
-Run `claude plugin details` with the qualified name you installed.
+Start a fresh host session or reload plugins.
+In Claude Code, run `claude plugin details codex-app-server@codex-app-server`.
+In Codex, run `codex plugin list --json` and inspect the plugin in the host.
 Check for one `codex-app-server` MCP server and the `thread-control` skill.
 Use `codex_methods` to check CLI discovery without opening the daemon socket.
 For an authorized connection check, use `codex_threads` and inspect the target with `codex_tail`.
@@ -297,7 +298,7 @@ Only methods on the [reviewed read list](lib/catalog.ts) receive `readOnlyHint: 
 The plugin treats unknown methods as mutating and sets the opposite hints.
 Neither a tool description nor an annotation grants permission.
 
-The [method policy](lib/policy.ts) reserves usage reads for the Orchestrator.
+The [method policy](lib/policy.ts) reserves usage reads for the explicitly designated coordinating session.
 Do not delegate usage or monitoring duties.
 It refuses `account/rateLimitResetCredit/consume` before validation or connection.
 For `thread/archive`, `thread/unarchive`, and `thread/delete`, use the native CLI and [retirement checks](skills/thread-control/references/lifecycle.md).
@@ -378,24 +379,22 @@ See [Security](SECURITY.md) for private reporting and [Third-party notices](THIR
 
 ## Version updates
 
-Both marketplaces follow this repository's `main` branch.
-Use only the sequence for the marketplace you installed.
+The repository's marketplaces follow `main`.
+Use the sequence for your installed host.
 For maintainer version checks, see [Update plugin versions](CONTRIBUTING.md#update-plugin-versions).
 
-### Update from Sinon
-
-```sh
-claude plugin marketplace update sinon
-claude plugin uninstall codex-app-server@sinon
-claude plugin install codex-app-server@sinon
-```
-
-### Update from this repository
+### Claude Code
 
 ```sh
 claude plugin marketplace update codex-app-server
 claude plugin uninstall codex-app-server@codex-app-server
 claude plugin install codex-app-server@codex-app-server
+```
+
+### Codex
+
+```sh
+codex plugin marketplace upgrade codex-app-server
 ```
 
 [Verify the installation](#verify-the-installation) after reloading plugins or starting a new session.

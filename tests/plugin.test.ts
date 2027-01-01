@@ -85,13 +85,9 @@ await test("MCP and monitor launch commands preserve both installed and package 
   const workspace = workspaceSchema.parse(
     yamlParser(await readFile(path.join(root, "pnpm-workspace.yaml"), "utf-8"))
   );
-  const [manifest, defaultMcp, monitor, readme, skill] = await Promise.all([
-    readJson(
-      root,
-      ".claude-plugin/plugin.json",
-      z.object({ mcpServers: z.string() })
-    ),
+  const [defaultMcp, portableMcp, monitor, readme, skill] = await Promise.all([
     readJson(root, ".mcp.json", mcpSchema),
+    readJson(root, "mcp.json", mcpSchema),
     readJson(
       root,
       "skills/thread-control/assets/monitor.json",
@@ -103,24 +99,22 @@ await test("MCP and monitor launch commands preserve both installed and package 
       "utf-8"
     )
   ]);
-  const declaredMcpPath = await realpath(
-    path.resolve(root, manifest.mcpServers)
-  );
-  const pluginRoot = await realpath(root);
-  assert.ok(declaredMcpPath.startsWith(pluginRoot + path.sep));
-  const declaredMcp = await readJson(
-    pluginRoot,
-    path.relative(pluginRoot, declaredMcpPath),
-    mcpSchema
-  );
-  const claude = declaredMcp.mcpServers["codex-app-server"];
   const defaultClaude = defaultMcp.mcpServers["codex-app-server"];
+  const portable = portableMcp.mcpServers["codex-app-server"];
   const shellExample =
     /^```sh\n(?<command>NODE_USE_SYSTEM_CA=1 [^\n]+)\n```$/gmu;
   const [claudeExample, monitorExample] = readme.matchAll(shellExample);
   const [skillExample] = skill.matchAll(shellExample);
   const cases = [
-    ["Claude MCP", claude.command, claude.args, directory, plugin],
+    [
+      "Portable MCP",
+      portable.command,
+      portable.args,
+      plugin,
+      plugin,
+      undefined,
+      portable.env
+    ],
     [
       "Default Claude MCP",
       defaultClaude.command,
@@ -167,7 +161,9 @@ await test("MCP and monitor launch commands preserve both installed and package 
       await t.test(name, { concurrency: 2 }, async (testCase) => {
         const binary = tool ?? "codex-app-server";
         const launchArgs = args.map((arg) =>
-          arg.replaceAll(`\${CLAUDE_PLUGIN_ROOT}`, plugin)
+          arg
+            .replaceAll(`\${CLAUDE_PLUGIN_ROOT}`, plugin)
+            .replaceAll(`\${PLUGIN_ROOT}`, plugin)
         );
         await Promise.all(
           [false, true].map(async (useInstalled) => {
@@ -177,10 +173,10 @@ await test("MCP and monitor launch commands preserve both installed and package 
                 const result = await execa(command, launchArgs, {
                   cwd,
                   env: {
-                    ...(env ?? claude.env),
+                    ...(env ?? defaultClaude.env),
                     PATH: useInstalled
-                      ? [installed, runners].join(path.delimiter)
-                      : runners
+                      ? [installed, runners, "/bin"].join(path.delimiter)
+                      : [runners, "/bin"].join(path.delimiter)
                   },
                   extendEnv: false,
                   input: "fixture input\n",

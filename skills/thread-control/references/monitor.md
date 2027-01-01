@@ -18,7 +18,7 @@ Keep the packaged launcher in the input.
 It prefers `codex-thread-monitor` on `PATH` and falls back to the local npm package.
 Do not replace it with a custom watcher.
 
-When explicitly authorized to watch all loaded threads and later broadcasts, the Orchestrator uses this command to watch for idle states and failures.
+When explicitly authorized to watch all loaded threads and later broadcasts, use this command to watch for idle states and failures.
 
 ```sh
 NODE_USE_SYSTEM_CA=1 /bin/sh "${CLAUDE_PLUGIN_ROOT}/skills/thread-control/scripts/run-installed.sh" "${CLAUDE_PLUGIN_ROOT}" codex-thread-monitor --thread '*' --status idle --status failed --status systemError --timeout-seconds 1800

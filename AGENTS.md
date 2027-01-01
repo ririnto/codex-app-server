@@ -12,7 +12,7 @@ Keep each entry point usable without this file.
 
 Keep runtime entry points at the root and supporting code in `lib/`.
 Place release gates in `release/`, lint tooling in `rules/`, disposable fixtures in `tests/`, and GitHub automation in `.github/`.
-Keep consumer workflows under the [manifest's skills directory](.claude-plugin/plugin.json).
+Keep consumer workflows under the shared skills directory.
 Put executable skill helpers in the owning skill's `scripts/` directory.
 Avoid top-level `scripts/`, `tools/`, and `bin/` directories.
 Resolve packaged resources relative to the executing module.
@@ -76,6 +76,9 @@ After packaged content changes, run both `claude plugin validate .` and `claude 
 
 Exercise public interfaces without adding production test seams.
 Test observable behavior through actual consumers, commands, or rendered interfaces.
+Verify changed plugin configuration through an isolated host and real subprocess.
+Use a clean temporary copy for replay and reachability-based failure controls.
+Keep independent checks and writers parallel when their resource and file sets do not overlap.
 Remove tests that merely compare fixed source or configuration strings or restate declared inputs.
 Document workflows, reasons, and non-obvious contracts instead of duplicating values discoverable in code, configuration, or CLI help.
 Keep code self-explanatory and omit redundant comments.
