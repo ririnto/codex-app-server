@@ -12,8 +12,6 @@ A missing solver or sandbox failure is not a passed check.
 
 ## Coverage
 
-Last confirmed source correspondence: `88ec05ec707990927c796238e1f92a6f5d24591d`.
-
 | Property | Formal check | Production source | Runtime evidence |
 | --- | --- | --- | --- |
 | An acknowledged queued message starts only with observed idle evidence and is attempted at most once. | [QueueDelivery.tla](assets/queue-delivery/QueueDelivery.tla) | `lib/queue.ts`: `deliver`, `prepareDelivery`, `isThreadIdle` | `tests/server.test.ts`: generated queue batches, unknown status, replacement turn |
@@ -48,7 +46,7 @@ Restore the sources and confirm the same checks pass.
 Use Pstack `/statechart` to inspect shortest invariant counterexamples and the successful state graph.
 If a counterexample reproduces against production, report the defect rather than weakening the property.
 
-Read covered source changes from the recorded commit, including moved functions and their callers.
+Review the current covered source, including moved functions and their callers.
 Update the model, proof, and replay together when semantics change.
 Advance correspondence only after both solvers, actual runtime replay, and negative controls pass.
 Use Pstack `/maintain-formal-verification-skill` to reconcile drift.
