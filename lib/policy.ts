@@ -15,7 +15,7 @@ export const NATIVE_CLI_METHODS = new Set([
 ]);
 
 /**
- * Keep usage reads with the Orchestrator.
+ * Reserve usage reads for the explicitly designated coordinating session.
  */
 export const USAGE_METHODS = new Set([
   "account/rateLimits/read",

@@ -76,8 +76,10 @@ if (
     validatePluginVersions(
       Object.fromEntries(
         Object.entries({
+          "plugin.json": manifest,
           ".claude-plugin/plugin.json": manifest,
-          ".claude-plugin/marketplace.json": marketplace
+          ".claude-plugin/marketplace.json": marketplace,
+          ".agents/plugins/marketplace.json": marketplace
         }).map(([file, schema]) => [
           file,
           schema.parse(
